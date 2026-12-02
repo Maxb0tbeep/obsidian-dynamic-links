@@ -95,9 +95,10 @@ export function isSourceIcon(node: Node): node is HTMLElement {
 
 /** Build the same inline icon element Iconize uses in Reading view. */
 export function createSourceIcon(doc: Document, icon: SourceIcon): HTMLElement {
-  const span = (doc.defaultView ?? window).createEl("span");
-  span.classList.add("iconize-icon-in-link");
-  span.setAttribute("aria-hidden", "true");
+  const span = (doc.defaultView ?? window).createSpan({
+    cls: "iconize-icon-in-link",
+    attr: { "aria-hidden": "true" }
+  });
   if (icon.name) {
     span.setAttribute("title", icon.name);
     span.setAttribute("aria-label", icon.name);
