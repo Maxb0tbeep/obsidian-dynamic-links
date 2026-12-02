@@ -25,13 +25,19 @@ There are also these configuration options:
 
 ## installation
 
-### Obsidian Community plugins (recommended)
+### 1. One-click add to Obsidian (recommended)
+
+[click me](obsidian://show-plugin?id=dynamic-links).
+
+If that doesn't do anything, follow the instructions for option 2 right below:
+
+### 2. Obsidian Community plugins (recommended)
 
 1. `Settings` → `Community plugins` → `Turn on community plugins` (if necessary)
 2. click `Browse` → search `"Dynamic Links"` → `Install`
 3. click `Enable` and reload Obsidian if necessary
 
-### manual build
+### 3. manual build
 
 you need Node.js v22+ installed.
 
