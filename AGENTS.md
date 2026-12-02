@@ -122,6 +122,25 @@ Dynamic Links. The command palette action
 Disabling restores native labels; deleting the plugin folder uninstalls it while
 leaving original links intact.
 
+## Releases
+
+`.github/workflows/release.yml` runs only when a new version tag is pushed to
+GitHub; ordinary branch pushes do not trigger it. Tags must use `x.y.z` without a
+`v` prefix and match the versions in `manifest.json`, `package.json`, and
+`package-lock.json` (including its root package entry).
+
+Before tagging, update and commit the version files on the default branch.
+`npm version <version> --no-git-tag-version` updates the package files without
+creating a commit or tag; update `manifest.json` separately. Leave commits and
+tag pushes to the maintainer. When changing `minAppVersion`, maintain
+`versions.json` compatibility mappings as described in Obsidian's documentation.
+
+The workflow installs locked dependencies with Node.js 22, runs unit tests and the
+production build, creates build provenance attestations, and publishes a GitHub
+release with `main.js`, `manifest.json`, `styles.css`, `LICENSE`, and
+`THIRD-PARTY-NOTICES.txt`. It uses GitHub's automatic token; no personal access
+token is needed. It does not run the desktop Obsidian integration harness.
+
 The source is MIT licensed. Keep `LICENSE` and `THIRD-PARTY-NOTICES.txt` with
 distributions; the latter contains licenses for the bundled CommonMark parser and
 its dependencies.
