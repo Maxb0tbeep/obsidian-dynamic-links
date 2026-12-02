@@ -39,7 +39,7 @@ try {
     await put("Demo.canvas", JSON.stringify({ nodes: [{ id: "text-node", type: "text", x: 0, y: 0, width: 600, height: 300,
       text: "[[Items#^example-item]] and [[Items#Overview]]" }], edges: [] }));
     await app.plugins.enablePlugin("dynamic-links");
-    await app.plugins.plugins["dynamic-links"].saveData({ blockLinks: true, headingLinks: true, trimHeadingNumbers: true });
+    await app.plugins.plugins["dynamic-links"].saveData({ blockLinks: true, headingLinks: true, trimHeadingNumbers: true, sourceIcons: true });
     await app.plugins.disablePlugin("dynamic-links");
     await app.plugins.enablePlugin("dynamic-links");
     const live = app.workspace.getLeaf(false);
@@ -97,6 +97,39 @@ try {
   check("Embeds retain native rendering", () => assert(snapshot.embed.includes("Example item (primary)")));
   check("Missing blocks retain normal links", () => assert.equal(snapshot.missing, "Items > ^missing"));
   check("Actual tags remain unchanged", () => assert.deepEqual(snapshot.tags, ["example"]));
+
+  // Exercise the optional Iconize integration with a lightweight stand-in.
+  await page.evaluate(async () => {
+    app.plugins.plugins["obsidian-icon-folder"] = {
+      api: { getIconByName: () => ({ prefix: "Li", name: "FileText",
+        svgElement: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>' }) },
+      getIconNameFromPath: path => path === "Items.md" ? "LiFileText" : undefined,
+      getSettings: () => ({ iconsInLinksEnabled: true, iconColor: null }),
+      getIconColor: () => undefined
+    };
+    await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
+  });
+  await page.waitForFunction(() => {
+    const { live, reading } = window.dynamicLinksTest;
+    const root = reading.view.previewMode.containerEl;
+    const alias = [...root.querySelectorAll('a[data-href="Items#^example-item"]')]
+      .find(link => link.textContent === "Custom alias");
+    return live.view.contentEl.querySelector('.cm-content .dynamic-block-link .iconize-icon-in-link svg') &&
+      root.querySelector('a.dynamic-block-link .iconize-icon-in-link svg') && alias &&
+      !alias.querySelector('.iconize-icon-in-link');
+  });
+  check("Source File Icons render from Iconize data on unaliased dynamic links only");
+  await page.evaluate(() => app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", false));
+  await page.waitForFunction(() => !document.querySelector('.dynamic-block-link .iconize-icon-in-link'));
+  check("Disabling Source File Icons removes icons from existing views");
+  await page.evaluate(async () => {
+    delete app.plugins.plugins["obsidian-icon-folder"];
+    await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
+  });
+  await page.waitForFunction(() => !document.querySelector('.iconize-icon-in-link') &&
+    window.dynamicLinksTest.live.view.contentEl.querySelector('.cm-content .dynamic-block-link') &&
+    window.dynamicLinksTest.reading.view.previewMode.containerEl.querySelector('a.dynamic-block-link'));
+  check("Dynamic links remain functional when Iconize is unavailable");
 
   await page.evaluate(async () => {
     app.workspace.setActiveLeaf(window.dynamicLinksTest.reading, { focus: true });
@@ -325,8 +358,8 @@ try {
   await openSettings();
   const names = await page.evaluate(() => [...app.setting.activeTab.containerEl.querySelectorAll('.setting-item-name')]
     .map(item => item.textContent));
-  check("Settings expose the three requested toggle labels", () => assert.deepEqual(names,
-    ["Block Links", "Heading Links", "Trim Heading Numbers"]));
+  check("Settings expose the requested toggle labels", () => assert.deepEqual(names,
+    ["Block Links", "Heading Links", "Trim Heading Numbers", "Source File Icons"]));
   await toggleSetting("Trim Heading Numbers");
   await page.waitForFunction(() => {
     const { live, reading, sidebar, canvas } = window.dynamicHeadingTest;
@@ -363,7 +396,7 @@ try {
   });
   const savedSettings = await page.evaluate(() => app.plugins.plugins["dynamic-links"].settings);
   check("Settings persist across plugin reloads", () => assert.deepEqual(savedSettings,
-    { blockLinks: false, headingLinks: false, trimHeadingNumbers: false }));
+    { blockLinks: false, headingLinks: false, trimHeadingNumbers: false, sourceIcons: true }));
   await openSettings();
   await toggleSetting("Heading Links");
   await page.waitForFunction(() => {

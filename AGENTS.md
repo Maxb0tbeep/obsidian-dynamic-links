@@ -39,9 +39,10 @@ npm test
 | `src/editor.ts` | CodeMirror decorations and link widgets for Live Preview. |
 | `src/reading.ts` | Source-aware Markdown post-processing, alias detection, and native label restoration. |
 | `src/interface.ts` | Native interface links and property chips, DOM observation across windows, and source-path resolution. |
+| `src/icons.ts` | Optional Iconize integration for source-file icons in dynamic labels. |
 | `src/main.ts` | Plugin lifecycle, event registration, renderer coordination, and the refresh command. |
 | `src/settings.ts` | Typed settings, defaults, and validation of saved preferences. |
-| `src/settings-tab.ts` | The three persistent settings toggles, compatible with the minimum app version. |
+| `src/settings-tab.ts` | The four persistent settings toggles, compatible with the minimum app version. |
 | `styles.css` | Native-looking Live Preview link styling and wrapping. |
 | `test/config.mjs` | Disposable test paths and the local debugging endpoint. |
 | `test/launch.mjs` | Isolated Obsidian launcher and plugin installation into the test vault. |
@@ -51,10 +52,13 @@ npm test
 
 - Only unaliased block and heading links receive dynamic labels. Preserve explicit
   aliases, whole-file links, embeds, and escaped link syntax.
-- Preserve the exact settings labels `Block Links`, `Heading Links`, and
-  `Trim Heading Numbers`. All default to on, persist immediately, and refresh
-  existing views without reopening notes. Each link type can be disabled
-  independently; number trimming applies only to heading labels.
+- Preserve the exact settings labels `Block Links`, `Heading Links`,
+  `Trim Heading Numbers`, and `Source File Icons`. All default to on, persist
+  immediately, and refresh existing views without reopening notes. Each link type
+  can be disabled independently; number trimming applies only to heading labels.
+- `Source File Icons` is optional. Use Iconize's public API when the plugin is
+  present and its icons-in-links preference is enabled, but keep dynamic labels
+  working with Iconize absent, disabled, or older. Never require another plugin.
 - Resolve headings with Obsidian's `resolveSubpath()` so matching follows native
   behavior. Preserve source numbering and link destinations. Trim leading outline
   prefixes such as `1.4`, `1.4.2`, and `1.`; retain bare years and number-only titles.

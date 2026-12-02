@@ -14,3 +14,9 @@
   color: var(--link-color-hover);
   text-decoration: var(--link-decoration-hover);
 }
+
+/* Keep Iconize's inline icon at the link's font size, including inside headings. */
+.dynamic-block-link .iconize-icon-in-link svg {
+  width: 1em;
+  height: 1em;
+}

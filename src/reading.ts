@@ -1,5 +1,7 @@
-import { MarkdownPostProcessorContext, MarkdownRenderChild } from "obsidian";
+import { App, MarkdownPostProcessorContext, MarkdownRenderChild } from "obsidian";
+import { createSourceIcon, getLinkIcon, isSourceIcon } from "./icons";
 import { LinkResolver } from "./resolver";
+import type { DynamicLinksSettings } from "./settings";
 import { parseLinkTarget, sourceLinks } from "./text";
 
 type LinkRecord = { anchor: HTMLAnchorElement; target: string; original: Node[] };
@@ -9,9 +11,9 @@ export class ReadingLabels extends MarkdownRenderChild {
   private unsubscribe: (() => void) | undefined;
   private releaseOwnership: (() => void)[] = [];
 
-  constructor(element: HTMLElement, private ctx: MarkdownPostProcessorContext,
-    private resolver: LinkResolver, private release: () => void,
-    private claim: (element: HTMLElement) => () => void) {
+  constructor(element: HTMLElement, private app: App, private ctx: MarkdownPostProcessorContext,
+    private resolver: LinkResolver, private settings: DynamicLinksSettings,
+    private release: () => void, private claim: (element: HTMLElement) => () => void) {
     super(element);
   }
 
@@ -50,11 +52,25 @@ export class ReadingLabels extends MarkdownRenderChild {
   private refresh(): void {
     for (const record of this.records) {
       const label = this.resolver.getLabel(record.target, this.ctx.sourcePath);
-      if (label) {
-        record.anchor.textContent = label;
-        record.anchor.classList.add("dynamic-block-link");
-      } else this.restore(record);
+      if (label) this.show(record, label);
+      else this.restore(record);
     }
+  }
+
+  private show(record: LinkRecord, label: string): void {
+    const icons = this.iconNodes(record);
+    record.anchor.replaceChildren(...icons, record.anchor.ownerDocument.createTextNode(label));
+    record.anchor.classList.add("dynamic-block-link");
+  }
+
+  private iconNodes(record: LinkRecord): Node[] {
+    if (!this.settings.sourceIcons) return [];
+    const icon = getLinkIcon(this.app, record.target, this.ctx.sourcePath);
+    if (icon) return [createSourceIcon(record.anchor.ownerDocument, icon)];
+    // Fall back to an icon Iconize already rendered if its API is unavailable.
+    const current = Array.from(record.anchor.childNodes).filter(isSourceIcon);
+    if (current.length) return current;
+    return record.original.filter(isSourceIcon).map(node => node.cloneNode(true));
   }
 
   private restore(record: LinkRecord): void {

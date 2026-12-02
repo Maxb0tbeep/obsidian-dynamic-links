@@ -17,13 +17,14 @@ export default class DynamicLinks extends Plugin {
     this.resolver = new LinkResolver(this.app, this.settings);
     this.addSettingTab(new DynamicLinksSettingTab(this.app, this));
     this.interfaceLabels = new InterfaceLabels(this.app, this.resolver);
-    this.registerEditorExtension(linkExtension(this.app, this.resolver));
+    this.registerEditorExtension(linkExtension(this.app, this.resolver, this.settings));
+    // Run after default-order post processors so Iconize's own link icon is already rendered.
     this.registerMarkdownPostProcessor((element, ctx) => {
-      const child = new ReadingLabels(element, ctx, this.resolver, () => this.reading.delete(child),
-        anchor => this.interfaceLabels.claim(anchor));
+      const child = new ReadingLabels(element, this.app, ctx, this.resolver, this.settings,
+        () => this.reading.delete(child), anchor => this.interfaceLabels.claim(anchor));
       this.reading.add(child);
       ctx.addChild(child);
-    });
+    }, 100);
     this.registerEvent(this.app.metadataCache.on("changed", (file, text, cache) => this.resolver.accept(file, text, cache)));
     this.registerEvent(this.app.metadataCache.on("resolved", () => this.resolver.notify()));
     this.registerEvent(this.app.vault.on("delete", () => this.resolver.invalidate()));

@@ -2,16 +2,20 @@ import { syntaxTree } from "@codemirror/language";
 import { Prec, StateEffect } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from "@codemirror/view";
 import { App, editorInfoField, editorLivePreviewField } from "obsidian";
+import { createSourceIcon, getLinkIcon, type SourceIcon } from "./icons";
 import { LinkResolver } from "./resolver";
+import type { DynamicLinksSettings } from "./settings";
 import { scanLinks } from "./text";
 
 const refreshLabels = StateEffect.define<null>();
 
 class LinkWidget extends WidgetType {
-  constructor(private app: App, private target: string, private sourcePath: string, private label: string) { super(); }
+  constructor(private app: App, private target: string, private sourcePath: string, private label: string,
+    private icon: SourceIcon | null) { super(); }
 
   eq(other: LinkWidget): boolean {
-    return this.target === other.target && this.sourcePath === other.sourcePath && this.label === other.label;
+    return this.target === other.target && this.sourcePath === other.sourcePath && this.label === other.label &&
+      (this.icon?.key ?? "") === (other.icon?.key ?? "");
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -21,6 +25,7 @@ class LinkWidget extends WidgetType {
       attr: { "data-href": this.target, href: this.target, "aria-label": this.target },
       text: this.label
     });
+    if (this.icon) anchor.prepend(createSourceIcon(win.document, this.icon));
     anchor.draggable = true;
     const follow = (event: MouseEvent): void => {
       if (event.button !== 0 && event.button !== 1) return;
@@ -42,7 +47,7 @@ class LinkWidget extends WidgetType {
   ignoreEvent(): boolean { return true; }
 }
 
-export function linkExtension(app: App, resolver: LinkResolver) {
+export function linkExtension(app: App, resolver: LinkResolver, settings: DynamicLinksSettings) {
   return Prec.highest(ViewPlugin.fromClass(class {
     decorations: DecorationSet;
     private unsubscribe: () => void;
@@ -86,7 +91,8 @@ export function linkExtension(app: App, resolver: LinkResolver) {
           if (!isLink || excluded) continue;
           const label = resolver.getLabel(link.target, sourcePath);
           if (label) decorations.push(Decoration.replace({
-            widget: new LinkWidget(app, link.target, sourcePath, label)
+            widget: new LinkWidget(app, link.target, sourcePath, label,
+              settings.sourceIcons ? getLinkIcon(app, link.target, sourcePath) : null)
           }).range(from, to));
         }
       }
