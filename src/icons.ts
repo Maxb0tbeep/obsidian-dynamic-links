@@ -1,4 +1,4 @@
-import type { App } from "obsidian";
+import { sanitizeHTMLToDom, type App } from "obsidian";
 import { parseLinkTarget } from "./text";
 
 /** The parts of Iconize's public API this plugin uses. Everything is optional. */
@@ -34,7 +34,7 @@ const ICONIZE_PLUGIN_ID = "obsidian-icon-folder";
 function getIconize(app: App): IconizePlugin | null {
   const plugins = (app as App & { plugins?: { plugins?: Record<string, unknown> } }).plugins?.plugins;
   const plugin = plugins?.[ICONIZE_PLUGIN_ID];
-  return plugin && typeof plugin === "object" ? plugin as IconizePlugin : null;
+  return plugin && typeof plugin === "object" ? plugin : null;
 }
 
 /** Reads an Iconize icon for a file, tolerating missing or older plugin versions. */
@@ -95,7 +95,7 @@ export function isSourceIcon(node: Node): node is HTMLElement {
 
 /** Build the same inline icon element Iconize uses in Reading view. */
 export function createSourceIcon(doc: Document, icon: SourceIcon): HTMLElement {
-  const span = doc.createElement("span");
+  const span = (doc.defaultView ?? window).createEl("span");
   span.classList.add("iconize-icon-in-link");
   span.setAttribute("aria-hidden", "true");
   if (icon.name) {
@@ -103,13 +103,13 @@ export function createSourceIcon(doc: Document, icon: SourceIcon): HTMLElement {
     span.setAttribute("aria-label", icon.name);
     span.setAttribute("data-icon", icon.name);
   }
-  if (icon.color) span.style.color = icon.color;
+  if (icon.color) span.setCssStyles({ color: icon.color });
   if (icon.emoji !== null) {
     span.textContent = icon.emoji;
-    span.style.transform = "translateY(0)";
+    span.setCssStyles({ transform: "translateY(0)" });
   } else if (icon.svg !== null) {
-    span.innerHTML = icon.svg;
-    span.style.transform = "translateY(20%)";
+    span.appendChild(sanitizeHTMLToDom(icon.svg));
+    span.setCssStyles({ transform: "translateY(20%)" });
   }
   return span;
 }
