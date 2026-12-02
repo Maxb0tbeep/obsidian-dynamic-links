@@ -44,6 +44,10 @@ describe("normal internal link syntax", () => {
     const text = '---\nexample: "[[Note#^id]]"\n---\n`[[Note#^id]]`\n\n```md\n[[Note#^id]]\n```\n\n%% [[Note#^id]] %%\n\n[[Note#^id]]';
     expect(sourceLinks(text)).toHaveLength(1);
   });
+  it("ignores literal comment markers before real comments", () => {
+    const text = '`%%` %% [[Note#^id|Hidden]] %% [[Note#^id]] %% [[Note#^id|Unclosed]]';
+    expect(sourceLinks(text).map(link => link.alias)).toEqual([null]);
+  });
   it("excludes heading links in source examples too", () => {
     const text = '---\nrelated: "[[Note#Heading]]"\n---\n`[[Note#Heading]]`\n\n```md\n[[Note#Heading]]\n```\n\n%% [[Note#Heading]] %%\n\n[[Note#Heading]]';
     expect(sourceLinks(text).map(link => link.target)).toEqual(["Note#Heading"]);

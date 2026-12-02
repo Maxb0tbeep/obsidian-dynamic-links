@@ -105,7 +105,9 @@ npm run test:launch -- <Obsidian-executable>
 Pass the application executable, or omit the argument if `obsidian` is on PATH.
 The launcher creates `.test-artifacts/vault` and `.test-artifacts/profile`, copies
 the built plugin into that vault, enables only this community plugin, and exposes
-the local debugging port. Keep it running, then use a second terminal:
+the local debugging port. On first launch, choose **Trust author and enable
+plugins** if Obsidian prompts for trust in the disposable vault. Keep it running,
+then use a second terminal:
 
 ```sh
 npm run test:browser

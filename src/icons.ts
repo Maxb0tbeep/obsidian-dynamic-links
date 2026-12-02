@@ -37,21 +37,22 @@ function getIconize(app: App): IconizePlugin | null {
   return plugin && typeof plugin === "object" ? plugin : null;
 }
 
-/** Reads an Iconize icon for a file, tolerating missing or older plugin versions. */
-export function getSourceIcon(app: App, path: string): SourceIcon | null {
+/** Return undefined if an enabled Iconize may have rendered an icon we cannot look up. */
+function getSourceIcon(app: App, path: string): SourceIcon | null | undefined {
   const plugin = getIconize(app);
-  const api = plugin?.api;
-  if (!plugin || !api) return null;
+  if (!plugin) return null;
 
   let settings: IconizeSettings | undefined;
   try {
     settings = plugin.getSettings?.();
   } catch {
-    return null;
+    return undefined;
   }
   // Match Iconize's own link rendering, including its "icons in links" preference.
   if (settings?.iconsInLinksEnabled === false) return null;
 
+  const api = plugin.api;
+  if (!api) return undefined;
   let value: IconValue = null;
   try {
     if (typeof api.getIconByPath === "function") {
@@ -60,9 +61,11 @@ export function getSourceIcon(app: App, path: string): SourceIcon | null {
       // Iconize 2.14.x exposes the icon name and lookup separately.
       const name = plugin.getIconNameFromPath(path);
       if (name) value = api.getIconByName(name);
+    } else {
+      return undefined;
     }
   } catch {
-    return null;
+    return undefined;
   }
   if (!value) return null;
 
@@ -76,13 +79,14 @@ export function getSourceIcon(app: App, path: string): SourceIcon | null {
   if (typeof value === "string") {
     return { key: value + "|" + (color ?? ""), name: value, svg: null, emoji: value, color: color ?? null };
   }
-  if (typeof value.svgElement !== "string" || !value.svgElement) return null;
+  if (typeof value.svgElement !== "string" || !value.svgElement) return undefined;
   const name = (value.prefix ?? "") + (value.name ?? "");
-  return { key: name + "|" + (color ?? ""), name, svg: value.svgElement, emoji: null, color: color ?? null };
+  return { key: name + "|" + (color ?? "") + "|" + value.svgElement,
+    name, svg: value.svgElement, emoji: null, color: color ?? null };
 }
 
 /** Resolve a dynamic link target to the icon of the note it points at. */
-export function getLinkIcon(app: App, target: string, sourcePath: string): SourceIcon | null {
+export function getLinkIcon(app: App, target: string, sourcePath: string): SourceIcon | null | undefined {
   const parsed = parseLinkTarget(target);
   if (!parsed?.path) return null;
   const file = app.metadataCache.getFirstLinkpathDest(parsed.path, sourcePath);

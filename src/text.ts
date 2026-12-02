@@ -60,11 +60,16 @@ export function sourceLinks(text: string): InternalLink[] {
   visit(fromMarkdown(text));
   const frontmatter = /^\uFEFF?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)(?:\r?\n|$)/.exec(text);
   if (frontmatter) excluded.push([0, frontmatter[0].length]);
-  for (const match of text.matchAll(/%%[\s\S]*?(?:%%|$)/g)) {
-    // A literal %% inside a code span does not start an Obsidian comment.
-    if (!excluded.some(([a, b]) => a <= match.index && match.index < b))
-      excluded.push([match.index, match.index + match[0].length]);
+  let commentStart: number | undefined;
+  for (const { index } of text.matchAll(/%%/g)) {
+    if (commentStart !== undefined) {
+      excluded.push([commentStart, index + 2]);
+      commentStart = undefined;
+    } else if (!excluded.some(([start, end]) => start <= index && index < end)) {
+      commentStart = index;
+    }
   }
+  if (commentStart !== undefined) excluded.push([commentStart, text.length]);
   return scanLinks(text).filter(link => !excluded.some(([a, b]) => a < link.to && b > link.from));
 }
 

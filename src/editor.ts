@@ -92,7 +92,7 @@ export function linkExtension(app: App, resolver: LinkResolver, settings: Dynami
           const label = resolver.getLabel(link.target, sourcePath);
           if (label) decorations.push(Decoration.replace({
             widget: new LinkWidget(app, link.target, sourcePath, label,
-              settings.sourceIcons ? getLinkIcon(app, link.target, sourcePath) : null)
+              settings.sourceIcons ? getLinkIcon(app, link.target, sourcePath) ?? null : null)
           }).range(from, to));
         }
       }

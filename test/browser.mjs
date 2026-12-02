@@ -119,6 +119,18 @@ try {
       !alias.querySelector('.iconize-icon-in-link');
   });
   check("Source File Icons render from Iconize data on unaliased dynamic links only");
+  await page.evaluate(async () => {
+    window.dynamicLinksTest.iconize = app.plugins.plugins["obsidian-icon-folder"];
+    delete app.plugins.plugins["obsidian-icon-folder"];
+    await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
+  });
+  await page.waitForFunction(() => !document.querySelector('.dynamic-block-link .iconize-icon-in-link'));
+  check("Existing dynamic links lose their generated icons when Iconize becomes unavailable");
+  await page.evaluate(async () => {
+    app.plugins.plugins["obsidian-icon-folder"] = window.dynamicLinksTest.iconize;
+    await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
+  });
+  await page.waitForFunction(() => document.querySelector('.dynamic-block-link .iconize-icon-in-link'));
   await page.evaluate(() => app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", false));
   await page.waitForFunction(() => !document.querySelector('.dynamic-block-link .iconize-icon-in-link'));
   check("Disabling Source File Icons removes icons from existing views");
@@ -140,6 +152,28 @@ try {
   });
   await page.waitForFunction(() => window.dynamicLinksTest.sidebar.view.containerEl.querySelector('[data-property-key="related"] .dynamic-block-link')?.textContent === "Example item (primary)");
   check("Properties sidebar link chips");
+
+  await page.evaluate(async () => {
+    const metadata = app.metadataCache;
+    window.dynamicLinksTest.getFileCache = metadata.getFileCache;
+    metadata.getFileCache = function (file) {
+      if (file.path !== "Links.md") return window.dynamicLinksTest.getFileCache.call(this, file);
+    };
+    await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
+  });
+  try {
+    await page.waitForFunction(() => {
+      const chip = window.dynamicLinksTest.reading.view.contentEl.querySelector('[data-property-key="related"] .multi-select-pill-content');
+      return chip?.textContent === "Items > ^example-item" && !chip.classList.contains("dynamic-block-link");
+    });
+    check("Property chips restore their native label while property metadata is unavailable");
+  } finally {
+    await page.evaluate(async () => {
+      app.metadataCache.getFileCache = window.dynamicLinksTest.getFileCache;
+      await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
+    });
+  }
+  await page.waitForFunction(() => window.dynamicLinksTest.reading.view.contentEl.querySelector('[data-property-key="related"] .dynamic-block-link')?.textContent === "Example item (primary)");
 
   const start = Date.now();
   await page.evaluate(() => {

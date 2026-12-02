@@ -1,6 +1,6 @@
 {
   "name": "dynamic-links",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Display source block text and heading titles in Obsidian links.",
   "type": "module",
   "scripts": {

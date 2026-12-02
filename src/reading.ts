@@ -4,7 +4,13 @@ import { LinkResolver } from "./resolver";
 import type { DynamicLinksSettings } from "./settings";
 import { parseLinkTarget, sourceLinks } from "./text";
 
-type LinkRecord = { anchor: HTMLAnchorElement; target: string; original: Node[] };
+type LinkRecord = {
+  anchor: HTMLAnchorElement;
+  target: string;
+  original: Node[];
+  label?: Text;
+  icon?: { key: string; element: HTMLElement };
+};
 
 export class ReadingLabels extends MarkdownRenderChild {
   private records: LinkRecord[] = [];
@@ -43,7 +49,7 @@ export class ReadingLabels extends MarkdownRenderChild {
         eligible = text === target || text === target.replace("#", " > ") || text === target.replace("#", " › ");
       }
       if (eligible) this.records.push({ anchor, target,
-        original: Array.from(anchor.childNodes).map(child => child.cloneNode(true)) });
+        original: Array.from(anchor.childNodes) });
     }
     this.unsubscribe = this.resolver.subscribe(() => this.refresh());
     this.refresh();
@@ -58,25 +64,29 @@ export class ReadingLabels extends MarkdownRenderChild {
   }
 
   private show(record: LinkRecord, label: string): void {
-    const icons = this.iconNodes(record);
-    record.anchor.replaceChildren(...icons, record.anchor.ownerDocument.createTextNode(label));
-    record.anchor.classList.add("dynamic-block-link");
-  }
-
-  private iconNodes(record: LinkRecord): Node[] {
-    if (!this.settings.sourceIcons) return [];
-    const icon = getLinkIcon(this.app, record.target, this.ctx.sourcePath);
-    if (icon) return [createSourceIcon(record.anchor.ownerDocument, icon)];
-    // Fall back to an icon Iconize already rendered if its API is unavailable.
-    const current = Array.from(record.anchor.childNodes).filter(isSourceIcon);
-    if (current.length) return current;
-    return record.original.filter(isSourceIcon).map(node => node.cloneNode(true));
+    const { anchor } = record;
+    const icon = this.settings.sourceIcons ? getLinkIcon(this.app, record.target, this.ctx.sourcePath) : null;
+    if (!icon) record.icon = undefined;
+    else if (record.icon?.key !== icon.key) {
+      record.icon = { key: icon.key, element: createSourceIcon(anchor.ownerDocument, icon) };
+    }
+    // Older Iconize versions may already have inserted a native icon.
+    const nodes = record.icon ? [record.icon.element] : icon === undefined ? record.original.filter(isSourceIcon) : [];
+    const text = record.label ??= anchor.ownerDocument.createTextNode(label);
+    if (text.data !== label) text.data = label;
+    const content = [...nodes, text];
+    if (anchor.childNodes.length !== content.length || content.some((node, i) => node !== anchor.childNodes[i])) {
+      anchor.replaceChildren(...content);
+    }
+    anchor.classList.add("dynamic-block-link");
   }
 
   private restore(record: LinkRecord): void {
-    if (!record.anchor.classList.contains("dynamic-block-link")) return;
-    record.anchor.replaceChildren(...record.original.map(node => node.cloneNode(true)));
+    if (!record.label) return;
+    record.anchor.replaceChildren(...record.original);
     record.anchor.classList.remove("dynamic-block-link");
+    record.label = undefined;
+    record.icon = undefined;
   }
 
   onunload(): void {

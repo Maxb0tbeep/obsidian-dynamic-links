@@ -1,7 +1,7 @@
 {
   "id": "dynamic-links",
   "name": "Dynamic Links",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "minAppVersion": "1.5.0",
   "description": "Show source item text instead of full paths in links.",
   "author": "lx12ucy",

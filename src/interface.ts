@@ -2,12 +2,12 @@ import { App, TFile, View } from "obsidian";
 import { LinkResolver } from "./resolver";
 import { parseLinkTarget } from "./text";
 
-type Record = { target: string; sourcePath: string; original: Node[]; shown: string | null };
+type LinkRecord = { target: string; original: Node[]; text: Text; label: string };
 const selector = ".internal-link[data-href]";
 
 /** Core properties, Bases cells and other rendered link chips do not run Markdown post-processors. */
 export class InterfaceLabels {
-  private records = new Map<HTMLElement, Record>();
+  private records = new Map<HTMLElement, LinkRecord>();
   private observers = new Map<Document, MutationObserver>();
   private markdownLinks = new WeakSet<HTMLElement>();
   private pending = new Set<HTMLElement>();
@@ -29,21 +29,17 @@ export class InterfaceLabels {
   claim(element: HTMLElement): () => void {
     this.markdownLinks.add(element);
     const record = this.records.get(element);
-    if (record) {
-      if (record.shown !== null && element.textContent === record.shown && element.getAttribute("data-href") === record.target) {
-        element.replaceChildren(...record.original.map(node => node.cloneNode(true)));
-        element.classList.remove("dynamic-block-link");
-      }
-      this.records.delete(element);
-    }
+    if (record) this.restore(element, record);
     return () => this.markdownLinks.delete(element);
   }
 
   scanWindows(): void {
+    if (this.stopped) return;
     for (const [doc, observer] of this.observers) {
       if (doc.defaultView?.closed) {
         observer.disconnect();
         this.observers.delete(doc);
+        this.schedule(true);
       }
     }
     this.observe(document);
@@ -55,6 +51,7 @@ export class InterfaceLabels {
     const win = doc.defaultView;
     if (!win) return;
     const observer = new win.MutationObserver(mutations => {
+      let removed = false;
       for (const mutation of mutations) {
         const parent = mutation.target.nodeType === 1 ? mutation.target as HTMLElement : mutation.target.parentElement;
         const link = parent?.closest<HTMLElement>(selector);
@@ -62,9 +59,10 @@ export class InterfaceLabels {
         for (const node of Array.from(mutation.addedNodes)) {
           if (node.nodeType === 1) this.collect(node as HTMLElement);
         }
-        if (mutation.type === "attributes" && parent) this.collect(parent);
+        if (mutation.removedNodes.length) removed = true;
+        if (mutation.type === "attributes" && parent && this.records.has(parent)) this.pending.add(parent);
       }
-      this.schedule();
+      this.schedule(removed);
     });
     observer.observe(doc.body, { subtree: true, childList: true, characterData: true,
       attributes: true, attributeFilter: ["data-href"] });
@@ -78,20 +76,16 @@ export class InterfaceLabels {
     for (const element of root.querySelectorAll<HTMLElement>(selector)) this.pending.add(element);
   }
 
-  private schedule(): void {
-    if (this.stopped || this.timer || !this.pending.size) return;
+  private schedule(removed = false): void {
+    if (this.stopped || this.timer || (!this.pending.size && !(removed && this.records.size))) return;
     this.timer = window.setTimeout(() => {
       this.timer = undefined;
       const pending = [...this.pending];
       this.pending.clear();
       for (const [element, record] of this.records) {
-        if (!element.isConnected) {
+        if (!element.isConnected || element.ownerDocument.defaultView?.closed) {
           // Cached property panels can later be reattached; give core back its native label.
-          if (record.shown !== null && element.textContent === record.shown && element.getAttribute("data-href") === record.target) {
-            element.replaceChildren(...record.original.map(node => node.cloneNode(true)));
-            element.classList.remove("dynamic-block-link");
-          }
-          this.records.delete(element);
+          this.restore(element, record);
         }
       }
       for (const element of pending) this.update(element);
@@ -128,51 +122,57 @@ export class InterfaceLabels {
   }
 
   private update(element: HTMLElement): void {
-    if (!element.isConnected) return;
-    // CodeMirror owns its DOM. Markdown sections have their own source-aware renderer.
-    if (element.closest(".cm-content, [contenteditable=true], code, pre")) return;
-    if (this.markdownLinks.has(element)) return;
-    const target = element.getAttribute("data-href") ?? "";
+    if (!element.isConnected || element.ownerDocument.defaultView?.closed) return;
     let record = this.records.get(element);
-    if (!parseLinkTarget(target)) {
-      // A property chip may be reused for a whole-file link or another value.
-      if (record) {
-        element.classList.remove("dynamic-block-link");
-        this.records.delete(element);
-      }
+    // CodeMirror owns its DOM. Markdown sections have their own source-aware renderer.
+    if (this.markdownLinks.has(element) || element.closest(".cm-content, [contenteditable=true], code, pre")) {
+      if (record) this.restore(element, record);
       return;
     }
-    if (record && (record.target !== target || (record.shown !== null && element.textContent !== record.shown))) {
-      // Core Obsidian reused the chip or supplied a new alias; capture its new native display.
-      element.classList.remove("dynamic-block-link");
-      this.records.delete(element);
+    if (record && !this.isRendered(element, record)) {
+      this.restore(element, record);
       record = undefined;
     }
+    const target = element.getAttribute("data-href") ?? "";
+    if (!parseLinkTarget(target)) return;
     const sourcePath = this.sourcePath(element);
     const property = this.unaliasedProperty(element, target, sourcePath);
     if (property === false) {
-      element.classList.remove("dynamic-block-link");
-      this.records.delete(element);
+      if (record) this.restore(element, record);
       return;
     }
-    if (!record) {
+    if (!record && property === null) {
       const text = element.textContent ?? "";
       const isDefault = text === target || text === target.replace("#", " > ") || text === target.replace("#", " › ");
-      if (property === null && !isDefault) return;
-      record = { target, sourcePath, original: Array.from(element.childNodes).map(node => node.cloneNode(true)), shown: null };
-      this.records.set(element, record);
+      if (!isDefault) return;
     }
-    record.sourcePath = sourcePath;
-    const label = this.resolver.getLabel(target, record.sourcePath);
-    if (label) {
-      if (element.textContent !== label) element.textContent = label;
-      element.classList.add("dynamic-block-link");
-      record.shown = label;
-    } else if (record.shown !== null) {
-      element.replaceChildren(...record.original.map(node => node.cloneNode(true)));
-      element.classList.remove("dynamic-block-link");
-      record.shown = null;
+    const label = this.resolver.getLabel(target, sourcePath);
+    if (!label) {
+      if (record) this.restore(element, record);
+      return;
     }
+    if (record) {
+      if (record.label !== label) {
+        record.label = label;
+        record.text.data = label;
+      }
+      return;
+    }
+    const text = element.ownerDocument.createTextNode(label);
+    this.records.set(element, { target, original: Array.from(element.childNodes), text, label });
+    element.replaceChildren(text);
+    element.classList.add("dynamic-block-link");
+  }
+
+  private isRendered(element: HTMLElement, record: LinkRecord): boolean {
+    return element.getAttribute("data-href") === record.target && element.childNodes.length === 1 &&
+      element.firstChild === record.text && record.text.data === record.label;
+  }
+
+  private restore(element: HTMLElement, record: LinkRecord): void {
+    if (this.isRendered(element, record)) element.replaceChildren(...record.original);
+    element.classList.remove("dynamic-block-link");
+    this.records.delete(element);
   }
 
   destroy(): void {
@@ -180,12 +180,7 @@ export class InterfaceLabels {
     this.unsubscribe();
     if (this.timer) window.clearTimeout(this.timer);
     for (const observer of this.observers.values()) observer.disconnect();
-    for (const [element, record] of this.records) {
-      if (record.shown === null || element.textContent !== record.shown || element.getAttribute("data-href") !== record.target) continue;
-      element.replaceChildren(...record.original.map(node => node.cloneNode(true)));
-      element.classList.remove("dynamic-block-link");
-    }
-    this.records.clear();
+    for (const [element, record] of this.records) this.restore(element, record);
     this.observers.clear();
     this.pending.clear();
   }
