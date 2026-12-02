@@ -1,7 +1,7 @@
 {
   "name": "dynamic-links",
-  "version": "1.0.1",
-  "description": "Display source block text in standard Obsidian block links.",
+  "version": "1.1.0",
+  "description": "Display source block text and heading titles in Obsidian links.",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node esbuild.config.mjs",

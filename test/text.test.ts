@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockLabel, parseBlockTarget, scanBlockLinks, sourceBlockLinks } from "../src/text";
+import { blockLabel, headingLabel, parseLinkTarget, scanLinks, sourceLinks, trimHeadingNumbers } from "../src/text";
 
 describe("source labels", () => {
   it("renders a list item without its bullet or block ID", () => {
@@ -28,18 +28,39 @@ describe("source labels", () => {
   });
 });
 
-describe("normal block link syntax", () => {
+describe("normal internal link syntax", () => {
   it("supports paths and same-note links", () => {
-    expect(parseBlockTarget("Folder/Items.md#^example-item")).toEqual({ path: "Folder/Items.md", id: "example-item" });
-    expect(parseBlockTarget("#^same")).toEqual({ path: "", id: "same" });
-    expect(parseBlockTarget("Items#Heading")).toBeNull();
+    expect(parseLinkTarget("Folder/Items.md#^example-item")).toEqual({ path: "Folder/Items.md", type: "block", id: "example-item" });
+    expect(parseLinkTarget("#^same")).toEqual({ path: "", type: "block", id: "same" });
+    expect(parseLinkTarget("Locations#1.4 Oakland")).toEqual({ path: "Locations", type: "heading", subpath: "#1.4 Oakland" });
+    expect(parseLinkTarget("#Overview")).toEqual({ path: "", type: "heading", subpath: "#Overview" });
+    for (const target of ["Items", "Items#", "Items#^", "Items#^bad id"]) expect(parseLinkTarget(target)).toBeNull();
   });
   it("distinguishes aliases, escaped syntax and embeds", () => {
-    const links = scanBlockLinks("[[Note#^id]] [[Note#^id|alias]] ![[Note#^id]] \\[[Note#^id]]");
-    expect(links.map(link => link.alias)).toEqual([null, "alias"]);
+    const links = scanLinks("[[Note#^id]] [[Note#^id|alias]] ![[Note#^id]] \\[[Note#^id]] [[Note#Heading]] [[Note#Heading|Title]] ![[Note#Heading]] \\[[Note#Heading]] [[Note]]");
+    expect(links.map(link => link.alias)).toEqual([null, "alias", null, "Title"]);
   });
   it("ignores source examples in code, comments and frontmatter", () => {
     const text = '---\nexample: "[[Note#^id]]"\n---\n`[[Note#^id]]`\n\n```md\n[[Note#^id]]\n```\n\n%% [[Note#^id]] %%\n\n[[Note#^id]]';
-    expect(sourceBlockLinks(text)).toHaveLength(1);
+    expect(sourceLinks(text)).toHaveLength(1);
+  });
+  it("excludes heading links in source examples too", () => {
+    const text = '---\nrelated: "[[Note#Heading]]"\n---\n`[[Note#Heading]]`\n\n```md\n[[Note#Heading]]\n```\n\n%% [[Note#Heading]] %%\n\n[[Note#Heading]]';
+    expect(sourceLinks(text).map(link => link.target)).toEqual(["Note#Heading"]);
+  });
+});
+
+describe("heading labels", () => {
+  it("keeps numbering until trimming is requested and removes inline formatting", () => {
+    expect(headingLabel("1.4 **Oakland**")).toBe("1.4 Oakland");
+    expect(headingLabel("1. Oakland")).toBe("1. Oakland");
+    expect(headingLabel("A [formatted](https://example.com) `heading`")).toBe("A formatted heading");
+    expect(headingLabel("%% hidden %%")).toBeNull();
+  });
+  it.each(["1.4 Oakland", "1.4. Oakland", "1.4.2 Oakland", "1. Oakland", "1) Oakland", "1-4 Oakland", "1/4 Oakland", "1,4 Oakland"])("trims the outline prefix in %s", value => {
+    expect(trimHeadingNumbers(value)).toBe("Oakland");
+  });
+  it.each(["Oakland", "2026 Plans", "1.4", "1.4Oakland", "Route 1.4"])("preserves %s", value => {
+    expect(trimHeadingNumbers(value)).toBe(value);
   });
 });

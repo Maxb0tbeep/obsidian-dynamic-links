@@ -4,8 +4,10 @@
 
 Dynamic Links is an Obsidian plugin written in strict TypeScript. It displays the
 current source block text for unaliased block-ID links such as
-`[[Items#^example-item]]` and `[[#^example-item]]`. It updates labels through
-Obsidian's metadata cache without changing the stored Markdown or properties.
+`[[Items#^example-item]]`, and heading titles for links such as
+`[[Locations#1.4 Oakland]]`. Both support same-note targets. Optional number
+trimming displays the latter as `Oakland`. It updates labels through Obsidian's
+metadata cache without changing stored Markdown, properties, or source headings.
 
 ## Development
 
@@ -19,8 +21,9 @@ npm test
 
 - `npm run build` runs `tsc --noEmit`, then bundles `src/main.ts` into `main.js`
   with esbuild. The output is CommonJS targeting ES2020 in a browser environment.
-- `npm test` runs the Vitest tests in `test/text.test.ts` for syntax recognition
-  and plain-text label extraction.
+- `npm test` runs the Vitest tests in `test/text.test.ts` and
+  `test/settings.test.ts` for syntax, labels, heading number trimming, and settings
+  defaults and loading.
 - Obsidian supplies its runtime modules. Keep `obsidian`, `electron`,
   `@codemirror/*`, and `@lezer/*` external in `esbuild.config.mjs`; do not bundle
   additional copies.
@@ -31,12 +34,14 @@ npm test
 
 | File | Responsibility |
 | --- | --- |
-| `src/text.ts` | Block-link syntax recognition, source exclusions, and plain-text labels using `mdast-util-from-markdown`. |
-| `src/resolver.ts` | Lazy source reads, metadata-driven updates, label caching, and refresh subscriptions. |
+| `src/text.ts` | Block and heading link syntax, source exclusions, plain-text labels, and heading number trimming. |
+| `src/resolver.ts` | Lazy source reads, native heading resolution, label caching, settings-aware labels, and refresh subscriptions. |
 | `src/editor.ts` | CodeMirror decorations and link widgets for Live Preview. |
 | `src/reading.ts` | Source-aware Markdown post-processing, alias detection, and native label restoration. |
 | `src/interface.ts` | Native interface links and property chips, DOM observation across windows, and source-path resolution. |
 | `src/main.ts` | Plugin lifecycle, event registration, renderer coordination, and the refresh command. |
+| `src/settings.ts` | Typed settings, defaults, and validation of saved preferences. |
+| `src/settings-tab.ts` | The three persistent settings toggles, compatible with the minimum app version. |
 | `styles.css` | Native-looking Live Preview link styling and wrapping. |
 | `test/config.mjs` | Disposable test paths and the local debugging endpoint. |
 | `test/launch.mjs` | Isolated Obsidian launcher and plugin installation into the test vault. |
@@ -44,8 +49,15 @@ npm test
 
 ## Behavior to preserve
 
-- Only unaliased `#^` block links receive dynamic labels. Preserve explicit
-  aliases, heading links, whole-file links, embeds, and escaped link syntax.
+- Only unaliased block and heading links receive dynamic labels. Preserve explicit
+  aliases, whole-file links, embeds, and escaped link syntax.
+- Preserve the exact settings labels `Block Links`, `Heading Links`, and
+  `Trim Heading Numbers`. All default to on, persist immediately, and refresh
+  existing views without reopening notes. Each link type can be disabled
+  independently; number trimming applies only to heading labels.
+- Resolve headings with Obsidian's `resolveSubpath()` so matching follows native
+  behavior. Preserve source numbering and link destinations. Trim leading outline
+  prefixes such as `1.4`, `1.4.2`, and `1.`; retain bare years and number-only titles.
 - Support same-note links and block IDs on a separate line. Empty, missing,
   unreadable, or unresolved blocks retain their native display. Validate block
   markers before trusting metadata offsets so stale metadata cannot label a
@@ -101,10 +113,11 @@ the tests edit fixture notes, properties, panes, and plugin state. Paths and por
 are defined in `test/config.mjs`. Quit the isolated instance afterward.
 
 Integration coverage includes source edits, closed-source changes, block deletion
-and restoration, aliases, headings, code examples, properties, navigation, Canvas,
-popout windows, Source mode, and disabling/re-enabling. Reports and screenshots
-stay under `.test-artifacts/`. When changing rendering or lifecycle behavior, run these
-checks when an Obsidian executable is available; report any checks not run.
+and restoration, aliases, heading numbering and renumbering, settings UI and
+persistence, code examples, properties, navigation, Canvas, popout windows, Source
+mode, and disabling/re-enabling. Reports and screenshots stay under
+`.test-artifacts/`. When changing rendering or lifecycle behavior, run these checks
+when an Obsidian executable is available; report any checks not run.
 
 ## Installation and distribution
 
@@ -120,8 +133,9 @@ The plugin folder must contain these files directly, without another nested
 
 Users of a built distribution do not need a build step, account, subscription, or
 configuration. Reload Obsidian, allow community plugins for that vault, and enable
-Dynamic Links. The command palette action
-`Dynamic Links: Refresh block link labels` manually invalidates cached labels.
+Dynamic Links. Block labels, heading labels, and heading number trimming are on
+by default and can be changed in the plugin settings. The command palette action
+`Dynamic Links: Refresh link labels` manually invalidates cached labels.
 Disabling restores native labels; deleting the plugin folder uninstalls it while
 leaving original links intact.
 

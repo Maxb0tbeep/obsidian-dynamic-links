@@ -1,6 +1,6 @@
 import { MarkdownPostProcessorContext, MarkdownRenderChild } from "obsidian";
-import { BlockResolver } from "./resolver";
-import { parseBlockTarget, sourceBlockLinks } from "./text";
+import { LinkResolver } from "./resolver";
+import { parseLinkTarget, sourceLinks } from "./text";
 
 type LinkRecord = { anchor: HTMLAnchorElement; target: string; original: Node[] };
 
@@ -10,18 +10,18 @@ export class ReadingLabels extends MarkdownRenderChild {
   private releaseOwnership: (() => void)[] = [];
 
   constructor(element: HTMLElement, private ctx: MarkdownPostProcessorContext,
-    private resolver: BlockResolver, private release: () => void,
+    private resolver: LinkResolver, private release: () => void,
     private claim: (element: HTMLElement) => () => void) {
     super(element);
   }
 
   onload(): void {
-    const queues = new Map<string, ReturnType<typeof sourceBlockLinks>>();
+    const queues = new Map<string, ReturnType<typeof sourceLinks>>();
     const anchors = Array.from(this.containerEl.querySelectorAll<HTMLAnchorElement>("a.internal-link"));
     for (const anchor of anchors) {
       if (anchor.closest(".internal-embed, code, pre")) continue;
       const target = anchor.getAttribute("data-href") ?? anchor.getAttribute("href") ?? "";
-      if (!parseBlockTarget(target)) continue;
+      if (!parseLinkTarget(target)) continue;
       this.releaseOwnership.push(this.claim(anchor));
       const info = this.ctx.getSectionInfo(anchor);
       let eligible = false;
@@ -30,7 +30,7 @@ export class ReadingLabels extends MarkdownRenderChild {
         let links = queues.get(key);
         if (!links) {
           const text = info.text.split("\n").slice(info.lineStart, info.lineEnd + 1).join("\n");
-          links = sourceBlockLinks(text);
+          links = sourceLinks(text);
           queues.set(key, links);
         }
         const index = links.findIndex(link => link.target === target);

@@ -1,18 +1,23 @@
 import { Plugin } from "obsidian";
-import { blockLinkExtension } from "./editor";
+import { linkExtension } from "./editor";
 import { ReadingLabels } from "./reading";
-import { BlockResolver } from "./resolver";
+import { LinkResolver } from "./resolver";
 import { InterfaceLabels } from "./interface";
+import { DEFAULT_SETTINGS, DynamicLinksSettings, loadSettings } from "./settings";
+import { DynamicLinksSettingTab } from "./settings-tab";
 
 export default class DynamicLinks extends Plugin {
-  private resolver!: BlockResolver;
+  settings: DynamicLinksSettings = { ...DEFAULT_SETTINGS };
+  private resolver!: LinkResolver;
   private reading = new Set<ReadingLabels>();
   private interfaceLabels!: InterfaceLabels;
 
-  onload(): void {
-    this.resolver = new BlockResolver(this.app);
+  async onload(): Promise<void> {
+    this.settings = loadSettings(await this.loadData());
+    this.resolver = new LinkResolver(this.app, this.settings);
+    this.addSettingTab(new DynamicLinksSettingTab(this.app, this));
     this.interfaceLabels = new InterfaceLabels(this.app, this.resolver);
-    this.registerEditorExtension(blockLinkExtension(this.app, this.resolver));
+    this.registerEditorExtension(linkExtension(this.app, this.resolver));
     this.registerMarkdownPostProcessor((element, ctx) => {
       const child = new ReadingLabels(element, ctx, this.resolver, () => this.reading.delete(child),
         anchor => this.interfaceLabels.claim(anchor));
@@ -24,12 +29,18 @@ export default class DynamicLinks extends Plugin {
     this.registerEvent(this.app.vault.on("delete", () => this.resolver.invalidate()));
     this.registerEvent(this.app.vault.on("rename", () => this.resolver.invalidate()));
     this.registerHoverLinkSource("dynamic-links", { display: "Dynamic Links", defaultMod: true });
-    this.addCommand({ id: "refresh", name: "Refresh block link labels", callback: () => this.resolver.invalidate() });
+    this.addCommand({ id: "refresh", name: "Refresh link labels", callback: () => this.resolver.invalidate() });
     this.registerEvent(this.app.workspace.on("layout-change", () => this.interfaceLabels.scanWindows()));
     this.app.workspace.onLayoutReady(() => {
       this.interfaceLabels.scanWindows();
       this.resolver.notify();
     });
+  }
+
+  async updateSetting(key: keyof DynamicLinksSettings, value: boolean): Promise<void> {
+    this.settings[key] = value;
+    this.resolver.notify();
+    await this.saveData(this.settings);
   }
 
   onunload(): void {

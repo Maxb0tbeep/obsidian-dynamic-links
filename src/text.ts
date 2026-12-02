@@ -1,16 +1,27 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Nodes } from "mdast";
 
-export interface BlockLink {
+export interface InternalLink {
   from: number;
   to: number;
   target: string;
   alias: string | null;
 }
 
-export function parseBlockTarget(target: string): { path: string; id: string } | null {
-  const match = /^(.*?)#\^([A-Za-z0-9-]+)$/.exec(target);
-  return match ? { path: match[1], id: match[2] } : null;
+export type LinkTarget = { path: string } & (
+  { type: "block"; id: string } | { type: "heading"; subpath: string }
+);
+
+export function parseLinkTarget(target: string): LinkTarget | null {
+  const hash = target.indexOf("#");
+  if (hash < 0) return null;
+  const path = target.slice(0, hash);
+  const fragment = target.slice(hash + 1);
+  if (fragment.startsWith("^")) {
+    const id = fragment.slice(1);
+    return /^[A-Za-z0-9-]+$/.test(id) ? { path, type: "block", id } : null;
+  }
+  return fragment.trim() ? { path, type: "heading", subpath: "#" + fragment } : null;
 }
 
 function escapedAt(text: string, position: number): boolean {
@@ -20,8 +31,8 @@ function escapedAt(text: string, position: number): boolean {
 }
 
 /** Scan the original bytes so explicit aliases, embeds and escaped links stay distinct. */
-export function scanBlockLinks(text: string): BlockLink[] {
-  const links: BlockLink[] = [];
+export function scanLinks(text: string): InternalLink[] {
+  const links: InternalLink[] = [];
   const pattern = /\[\[([^\]\r\n]+)]]/g;
   for (const match of text.matchAll(pattern)) {
     const from = match.index;
@@ -29,7 +40,7 @@ export function scanBlockLinks(text: string): BlockLink[] {
     if (text[from - 1] === "!" && !escapedAt(text, from - 1)) continue;
     const pipe = match[1].indexOf("|");
     const target = pipe < 0 ? match[1] : match[1].slice(0, pipe);
-    if (!parseBlockTarget(target)) continue;
+    if (!parseLinkTarget(target)) continue;
     links.push({ from, to: from + match[0].length, target,
       alias: pipe < 0 ? null : match[1].slice(pipe + 1) });
   }
@@ -37,7 +48,7 @@ export function scanBlockLinks(text: string): BlockLink[] {
 }
 
 /** Used for Reading view, where the source section may contain code examples. */
-export function sourceBlockLinks(text: string): BlockLink[] {
+export function sourceLinks(text: string): InternalLink[] {
   const excluded: [number, number][] = [];
   function visit(node: Nodes): void {
     if (["code", "inlineCode", "html"].includes(node.type)) {
@@ -54,7 +65,7 @@ export function sourceBlockLinks(text: string): BlockLink[] {
     if (!excluded.some(([a, b]) => a <= match.index && match.index < b))
       excluded.push([match.index, match.index + match[0].length]);
   }
-  return scanBlockLinks(text).filter(link => !excluded.some(([a, b]) => a < link.to && b > link.from));
+  return scanLinks(text).filter(link => !excluded.some(([a, b]) => a < link.to && b > link.from));
 }
 
 function textOf(node: Nodes): string {
@@ -71,6 +82,15 @@ function textOf(node: Nodes): string {
     return node.children.map(child => textOf(child)).join(separator);
   }
   return "";
+}
+
+export function headingLabel(heading: string): string | null {
+  return textOf(fromMarkdown("# " + heading)).replace(/\s+/g, " ").trim() || null;
+}
+
+/** Trim outline prefixes, retaining bare years and headings consisting only of numbers. */
+export function trimHeadingNumbers(label: string): string {
+  return label.replace(/^(?:\d+(?:[.\-/,]\d+)+[.)]?|\d+[.)])\s+(?=\S)/, "");
 }
 
 /** A link label is plain text; never render source HTML or nested embeds here. */

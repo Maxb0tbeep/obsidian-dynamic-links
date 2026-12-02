@@ -1,6 +1,6 @@
 import { App, TFile, View } from "obsidian";
-import { BlockResolver } from "./resolver";
-import { parseBlockTarget } from "./text";
+import { LinkResolver } from "./resolver";
+import { parseLinkTarget } from "./text";
 
 type Record = { target: string; sourcePath: string; original: Node[]; shown: string | null };
 const selector = ".internal-link[data-href]";
@@ -15,7 +15,7 @@ export class InterfaceLabels {
   private unsubscribe: () => void;
   private stopped = false;
 
-  constructor(private app: App, private resolver: BlockResolver) {
+  constructor(private app: App, private resolver: LinkResolver) {
     this.unsubscribe = resolver.subscribe(() => {
       this.scanWindows();
       // Metadata may arrive after a new property's DOM was first drawn.
@@ -134,8 +134,8 @@ export class InterfaceLabels {
     if (this.markdownLinks.has(element)) return;
     const target = element.getAttribute("data-href") ?? "";
     let record = this.records.get(element);
-    if (!parseBlockTarget(target)) {
-      // A property chip may be reused when a block link is changed into a heading link.
+    if (!parseLinkTarget(target)) {
+      // A property chip may be reused for a whole-file link or another value.
       if (record) {
         element.classList.remove("dynamic-block-link");
         this.records.delete(element);

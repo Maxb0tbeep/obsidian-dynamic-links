@@ -2,15 +2,15 @@ import { syntaxTree } from "@codemirror/language";
 import { Prec, StateEffect } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from "@codemirror/view";
 import { App, editorInfoField, editorLivePreviewField } from "obsidian";
-import { BlockResolver } from "./resolver";
-import { scanBlockLinks } from "./text";
+import { LinkResolver } from "./resolver";
+import { scanLinks } from "./text";
 
 const refreshLabels = StateEffect.define<null>();
 
-class BlockLinkWidget extends WidgetType {
+class LinkWidget extends WidgetType {
   constructor(private app: App, private target: string, private sourcePath: string, private label: string) { super(); }
 
-  eq(other: BlockLinkWidget): boolean {
+  eq(other: LinkWidget): boolean {
     return this.target === other.target && this.sourcePath === other.sourcePath && this.label === other.label;
   }
 
@@ -42,7 +42,7 @@ class BlockLinkWidget extends WidgetType {
   ignoreEvent(): boolean { return true; }
 }
 
-export function blockLinkExtension(app: App, resolver: BlockResolver) {
+export function linkExtension(app: App, resolver: LinkResolver) {
   return Prec.highest(ViewPlugin.fromClass(class {
     decorations: DecorationSet;
     private unsubscribe: () => void;
@@ -71,7 +71,7 @@ export function blockLinkExtension(app: App, resolver: BlockResolver) {
         const start = view.state.doc.lineAt(range.from).from;
         const end = view.state.doc.lineAt(range.to).to;
         const text = view.state.doc.sliceString(start, end);
-        for (const link of scanBlockLinks(text)) {
+        for (const link of scanLinks(text)) {
           const from = start + link.from, to = start + link.to;
           if (link.alias !== null || seen.has(from)) continue;
           seen.add(from);
@@ -86,7 +86,7 @@ export function blockLinkExtension(app: App, resolver: BlockResolver) {
           if (!isLink || excluded) continue;
           const label = resolver.getLabel(link.target, sourcePath);
           if (label) decorations.push(Decoration.replace({
-            widget: new BlockLinkWidget(app, link.target, sourcePath, label)
+            widget: new LinkWidget(app, link.target, sourcePath, label)
           }).range(from, to));
         }
       }

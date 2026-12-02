@@ -38,6 +38,8 @@ try {
     await put("Links.md", links);
     await put("Demo.canvas", JSON.stringify({ nodes: [{ id: "text-node", type: "text", x: 0, y: 0, width: 600, height: 300,
       text: "[[Items#^example-item]] and [[Items#Overview]]" }], edges: [] }));
+    await app.plugins.enablePlugin("dynamic-links");
+    await app.plugins.plugins["dynamic-links"].saveData({ blockLinks: true, headingLinks: true, trimHeadingNumbers: true });
     await app.plugins.disablePlugin("dynamic-links");
     await app.plugins.enablePlugin("dynamic-links");
     const live = app.workspace.getLeaf(false);
@@ -78,7 +80,7 @@ try {
     };
   });
   const expected = ["Example item (primary)", "Formatted Item", "Example item (primary)", "Task item",
-    "A paragraph with emphasis and code & symbols.", "A standalone-ID paragraph continues here.", "A quotation.", "Same-note item"];
+    "A paragraph with emphasis and code & symbols.", "A standalone-ID paragraph continues here.", "A quotation.", "Overview", "Same-note item"];
   check("Live Preview visible labels", () => {
     assert(snapshot.liveLabels.length >= 2);
     assert(snapshot.liveLabels.every(text => expected.includes(text)));
@@ -86,9 +88,9 @@ try {
   });
   check("Reading view labels", () => assert.deepEqual(snapshot.readingLabels, expected));
   check("List-property chips and explicit property aliases", () => assert.deepEqual(snapshot.propertyChips,
-    ["Example item (primary)", "Items > Overview", "Property alias"]));
+    ["Example item (primary)", "Overview", "Property alias"]));
   check("Text-property link", () => assert.equal(snapshot.textProperty, "Formatted Item"));
-  check("Heading links remain unchanged", () => { assert.equal(snapshot.heading, "Items > Overview"); assert.equal(snapshot.headingDynamic, false); });
+  check("Heading links show only the heading title", () => { assert.equal(snapshot.heading, "Overview"); assert.equal(snapshot.headingDynamic, true); });
   check("Explicit body aliases remain unchanged", () => assert.deepEqual(snapshot.aliases,
     ["Example item (primary)", "Custom alias", "Example item (primary)"]));
   check("Inline code and fenced code remain literal", () => assert(snapshot.code.filter(text => text.includes("[[Items#^example-item]]")).length === 2));
@@ -172,9 +174,9 @@ try {
   });
   await page.waitForFunction(() => {
     const chip = window.dynamicLinksTest.reading.view.contentEl.querySelector('[data-property-key="related"] .multi-select-pill-content');
-    return chip?.textContent === "Items > Overview" && !chip.classList.contains("dynamic-block-link");
+    return chip?.textContent === "Overview" && chip.classList.contains("dynamic-block-link");
   });
-  check("Editing a property from a block link to a heading link restores native behavior");
+  check("Editing a property from a block link to a heading link updates its label");
   await page.evaluate(async () => {
     const file = app.vault.getAbstractFileByPath("Links.md");
     await app.fileManager.processFrontMatter(file, fm => { fm.related[0] = "[[Items#^example-item|Item alias]]"; });
@@ -240,6 +242,185 @@ try {
   await page.waitForFunction(() => window.dynamicLinksTest.live.view.containerEl.querySelector('.cm-content .dynamic-block-link')?.textContent === "Popout updated item");
   check("Re-enabling restores labels in the popout window");
   await page.evaluate(() => window.dynamicLinksTest.popoutWindow.win.close());
+
+  await page.evaluate(async () => {
+    for (const type of ["markdown", "canvas", "file-properties"]) {
+      for (const leaf of app.workspace.getLeavesOfType(type)) leaf.detach();
+    }
+    const put = async (path, data) => {
+      const file = app.vault.getFileByPath(path);
+      if (file) await app.vault.modify(file, data);
+      else await app.vault.create(path, data);
+    };
+    const locations = "# Places\n\n## 1.4 Oakland\n\nA city.\n\n## 1.5 **Formatted** Heading\n\nFormatted section.\n\n## Plain heading\n\nNo number.\n\n- District block ^district\n";
+    const links = '---\nrelated:\n  - "[[Locations#1.4 Oakland]]"\n  - "[[Locations#1.4 Oakland|City alias]]"\ncity: "[[Locations#1.4 Oakland]]"\n---\n[[Locations#1.4 Oakland]]\n\n[[Locations#1.5 Formatted Heading]]\n\n[[Locations#Plain heading]]\n\n[[#1.6 Richmond]]\n\n[[Locations#1.4 Oakland|City alias]]\n\n[[Locations#1.4 Oakland|Locations#1.4 Oakland]]\n\n[[Locations#Missing heading]]\n\n[[Locations#^district]]\n\n[[Locations]]\n\n`[[Locations#1.4 Oakland]]`\n\n```md\n[[Locations#1.4 Oakland]]\n```\n\n![[Locations#1.4 Oakland]]\n\n## 1.6 Richmond\n\nA local heading.\n';
+    await put("Locations.md", locations);
+    await put("Heading Links.md", links);
+    await put("Headings.canvas", JSON.stringify({ nodes: [{ id: "heading-card", type: "text", x: 0, y: 0, width: 600, height: 300,
+      text: "[[Locations#1.4 Oakland]] and [[Locations#1.4 Oakland|Canvas alias]]" }], edges: [] }));
+    const live = app.workspace.getLeaf(false);
+    await live.setViewState({ type: "markdown", state: { file: "Heading Links.md", mode: "source", source: false } });
+    live.view.editor.setCursor({ line: 6, ch: 0 });
+    live.view.containerEl.dataset.testRole = "heading-live";
+    const reading = app.workspace.getLeaf("split");
+    await reading.setViewState({ type: "markdown", state: { file: "Heading Links.md", mode: "preview" } });
+    reading.view.containerEl.dataset.testRole = "heading-reading";
+    const canvas = app.workspace.getLeaf("split");
+    await canvas.openFile(app.vault.getFileByPath("Headings.canvas"));
+    app.workspace.setActiveLeaf(reading, { focus: true });
+    const sidebar = app.workspace.getRightLeaf(false);
+    await sidebar.setViewState({ type: "file-properties", state: { file: "Heading Links.md" }, active: true });
+    await app.workspace.revealLeaf(sidebar);
+    window.dynamicHeadingTest = { live, reading, canvas, sidebar, links, locations };
+  });
+  await page.waitForFunction(() => {
+    const { live, reading, canvas, sidebar } = window.dynamicHeadingTest;
+    return live.view.containerEl.querySelector('.cm-content .dynamic-block-link[data-href="Locations#1.4 Oakland"]')?.textContent === "Oakland" &&
+      reading.view.previewMode.containerEl.querySelector('.dynamic-block-link[data-href="Locations#1.4 Oakland"]')?.textContent === "Oakland" &&
+      reading.view.containerEl.querySelector('[data-property-key="city"] .dynamic-block-link')?.textContent === "Oakland" &&
+      sidebar.view.containerEl.querySelector('[data-property-key="related"] .dynamic-block-link')?.textContent === "Oakland" &&
+      canvas.view.containerEl.querySelector('.dynamic-block-link')?.textContent === "Oakland";
+  });
+  check("Numbered headings show trimmed titles in Live Preview, Reading view, properties, sidebar, and Canvas");
+  const headings = await page.evaluate(() => {
+    const root = window.dynamicHeadingTest.reading.view.previewMode.containerEl;
+    return {
+      labels: [...root.querySelectorAll('a.dynamic-block-link')].map(link => link.textContent),
+      aliases: [...root.querySelectorAll('a[data-href="Locations#1.4 Oakland"]')].map(link => link.textContent),
+      missing: root.querySelector('a[data-href="Locations#Missing heading"]')?.textContent,
+      file: root.querySelector('a[data-href="Locations"]')?.textContent,
+      examples: [...root.querySelectorAll('code:not(.language-yaml)')].filter(code => code.textContent.includes("[[Locations#1.4 Oakland]]")).length,
+      embed: root.querySelector('.internal-embed[src="Locations#1.4 Oakland"]')?.textContent
+    };
+  });
+  check("Heading labels support formatted and same-note headings", () => assert.deepEqual(headings.labels,
+    ["Oakland", "Formatted Heading", "Plain heading", "Richmond", "District block"]));
+  check("Heading aliases, including aliases identical to default text, remain unchanged", () => assert.deepEqual(headings.aliases,
+    ["Oakland", "City alias", "Locations#1.4 Oakland"]));
+  check("Missing headings, whole-file links, code, and heading embeds retain native behavior", () => {
+    assert.equal(headings.missing, "Locations > Missing heading");
+    assert.equal(headings.file, "Locations");
+    assert.equal(headings.examples, 2);
+    assert(headings.embed.includes("1.4 Oakland"));
+  });
+
+  const openSettings = async () => {
+    await page.evaluate(() => {
+      app.setting.open();
+      app.setting.openTabById("dynamic-links");
+    });
+    await page.waitForFunction(() => app.setting.activeTab?.id === "dynamic-links" &&
+      app.setting.activeTab.containerEl.querySelector('.setting-item input[type="checkbox"]'));
+  };
+  const toggleSetting = async name => {
+    await page.evaluate(label => {
+      // Obsidian can host Settings in a separate window from the workspace.
+      const rows = app.setting.activeTab.containerEl.querySelectorAll('.setting-item');
+      const row = [...rows].find(item => item.querySelector('.setting-item-name')?.textContent === label);
+      const checkbox = row?.querySelector('input[type="checkbox"]');
+      if (!checkbox) throw new Error(`Missing settings toggle: ${label}`);
+      checkbox.click();
+    }, name);
+  };
+  await openSettings();
+  const names = await page.evaluate(() => [...app.setting.activeTab.containerEl.querySelectorAll('.setting-item-name')]
+    .map(item => item.textContent));
+  check("Settings expose the three requested toggle labels", () => assert.deepEqual(names,
+    ["Block Links", "Heading Links", "Trim Heading Numbers"]));
+  await toggleSetting("Trim Heading Numbers");
+  await page.waitForFunction(() => {
+    const { live, reading, sidebar, canvas } = window.dynamicHeadingTest;
+    return live.view.containerEl.querySelector('.cm-content .dynamic-block-link[data-href="Locations#1.4 Oakland"]')?.textContent === "1.4 Oakland" &&
+      reading.view.previewMode.containerEl.querySelector('.dynamic-block-link[data-href="Locations#1.4 Oakland"]')?.textContent === "1.4 Oakland" &&
+      sidebar.view.containerEl.querySelector('[data-property-key="related"] .dynamic-block-link')?.textContent === "1.4 Oakland" &&
+      canvas.view.containerEl.querySelector('.dynamic-block-link')?.textContent === "1.4 Oakland";
+  });
+  check("Disabling number trimming immediately restores numbers across existing views");
+  await toggleSetting("Heading Links");
+  await page.waitForFunction(() => {
+    const { live, reading, sidebar, canvas } = window.dynamicHeadingTest;
+    const root = reading.view.previewMode.containerEl;
+    return !root.querySelector('.dynamic-block-link[data-href="Locations#1.4 Oakland"]') &&
+      root.querySelector('a[data-href="Locations#1.4 Oakland"]')?.textContent === "Locations > 1.4 Oakland" &&
+      root.querySelector('.dynamic-block-link[data-href="Locations#^district"]')?.textContent === "District block" &&
+      !live.view.containerEl.querySelector('.cm-content .dynamic-block-link[data-href="Locations#1.4 Oakland"]') &&
+      reading.view.containerEl.querySelector('[data-property-key="city"] .metadata-link-inner')?.textContent === "Locations > 1.4 Oakland" &&
+      sidebar.view.containerEl.querySelector('[data-property-key="related"] .multi-select-pill-content')?.textContent === "Locations > 1.4 Oakland" &&
+      !canvas.view.containerEl.querySelector('.dynamic-block-link');
+  });
+  check("Disabling Heading Links restores native heading labels and keeps block labels");
+  await toggleSetting("Block Links");
+  await page.waitForFunction(() => !window.dynamicHeadingTest.reading.view.previewMode.containerEl.querySelector('.dynamic-block-link'));
+  await page.waitForFunction(async () => {
+    const settings = await app.plugins.plugins["dynamic-links"].loadData();
+    return !settings.blockLinks && !settings.headingLinks && !settings.trimHeadingNumbers;
+  });
+  check("Disabling Block Links restores native block labels and all preferences are saved");
+  await page.evaluate(async () => {
+    app.setting.close();
+    await app.plugins.disablePlugin("dynamic-links");
+    await app.plugins.enablePlugin("dynamic-links");
+  });
+  const savedSettings = await page.evaluate(() => app.plugins.plugins["dynamic-links"].settings);
+  check("Settings persist across plugin reloads", () => assert.deepEqual(savedSettings,
+    { blockLinks: false, headingLinks: false, trimHeadingNumbers: false }));
+  await openSettings();
+  await toggleSetting("Heading Links");
+  await page.waitForFunction(() => {
+    const root = window.dynamicHeadingTest.reading.view.previewMode.containerEl;
+    return root.querySelector('.dynamic-block-link[data-href="Locations#1.4 Oakland"]')?.textContent === "1.4 Oakland" &&
+      !root.querySelector('.dynamic-block-link[data-href="Locations#^district"]');
+  });
+  check("Heading Links can be enabled while Block Links stays disabled");
+  await toggleSetting("Trim Heading Numbers");
+  await toggleSetting("Block Links");
+  await page.waitForFunction(() => {
+    const root = window.dynamicHeadingTest.reading.view.previewMode.containerEl;
+    return root.querySelector('.dynamic-block-link[data-href="Locations#1.4 Oakland"]')?.textContent === "Oakland" &&
+      root.querySelector('.dynamic-block-link[data-href="Locations#^district"]')?.textContent === "District block";
+  });
+  await page.evaluate(() => app.setting.close());
+  check("Re-enabling settings updates open views without reopening notes");
+
+  await page.evaluate(async () => {
+    const file = app.vault.getFileByPath("Locations.md");
+    await app.vault.modify(file, window.dynamicHeadingTest.locations.replace("## 1.4 Oakland", "## Another city"));
+  });
+  await page.waitForFunction(() => !window.dynamicHeadingTest.reading.view.previewMode.containerEl.querySelector('.dynamic-block-link[data-href="Locations#1.4 Oakland"]'));
+  check("Removing a referenced heading restores the native display");
+  await page.evaluate(async () => {
+    await app.vault.modify(app.vault.getFileByPath("Locations.md"), window.dynamicHeadingTest.locations.replace("1.4 Oakland", "2.7 Oakland"));
+    await app.vault.modify(app.vault.getFileByPath("Heading Links.md"), window.dynamicHeadingTest.links.replaceAll("1.4 Oakland", "2.7 Oakland"));
+  });
+  await page.waitForFunction(() => {
+    const { live, reading } = window.dynamicHeadingTest;
+    return live.view.containerEl.querySelector('.cm-content .dynamic-block-link[data-href="Locations#2.7 Oakland"]')?.textContent === "Oakland" &&
+      reading.view.previewMode.containerEl.querySelector('.dynamic-block-link[data-href="Locations#2.7 Oakland"]')?.textContent === "Oakland" &&
+      reading.view.containerEl.querySelector('[data-property-key="city"] .dynamic-block-link')?.textContent === "Oakland";
+  });
+  check("Renumbering headings and their link targets keeps trimmed labels up to date");
+  const headingSource = await page.evaluate(async () => ({
+    actual: await app.vault.read(app.vault.getFileByPath("Heading Links.md")),
+    expected: window.dynamicHeadingTest.links.replaceAll("1.4 Oakland", "2.7 Oakland")
+  }));
+  check("Heading labels and settings never rewrite note links", () => assert.equal(headingSource.actual, headingSource.expected));
+
+  await page.evaluate(() => {
+    window.dynamicHeadingTest.popout = app.workspace.moveLeafToPopout(window.dynamicHeadingTest.live,
+      { size: { width: 1000, height: 1200 } });
+  });
+  await page.waitForFunction(() => {
+    const root = window.dynamicHeadingTest.live.view.containerEl;
+    return root.ownerDocument !== document &&
+      root.querySelector('.cm-content .dynamic-block-link[data-href="Locations#2.7 Oakland"]')?.textContent === "Oakland";
+  });
+  await page.evaluate(async () => app.plugins.plugins["dynamic-links"].updateSetting("trimHeadingNumbers", false));
+  await page.waitForFunction(() => window.dynamicHeadingTest.live.view.containerEl.querySelector('.cm-content .dynamic-block-link[data-href="Locations#2.7 Oakland"]')?.textContent === "2.7 Oakland");
+  check("Heading settings refresh labels in popout windows");
+  await page.evaluate(async () => {
+    await app.plugins.plugins["dynamic-links"].updateSetting("trimHeadingNumbers", true);
+    window.dynamicHeadingTest.popout.win.close();
+  });
   check("No runtime exceptions", () => assert.deepEqual(errors, []));
 
   await mkdir(artifactsDirectory, { recursive: true });

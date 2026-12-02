@@ -1,16 +1,17 @@
-import { App, CachedMetadata, TFile } from "obsidian";
-import { blockLabel, parseBlockTarget } from "./text";
+import { App, CachedMetadata, resolveSubpath, TFile } from "obsidian";
+import { blockLabel, headingLabel, parseLinkTarget, trimHeadingNumbers } from "./text";
+import type { DynamicLinksSettings } from "./settings";
 
-type Entry = { labels: Map<string, string> };
+type Entry = { blocks: Map<string, string>; headings: Map<string, string>; cache?: CachedMetadata };
 
-/** Lazily reads only the Markdown files whose blocks are displayed. Never writes vault files. */
-export class BlockResolver {
+/** Lazily reads Markdown files referenced by links with dynamic labels. */
+export class LinkResolver {
   private entries = new Map<string, Entry>();
   private listeners = new Set<() => void>();
   private timer: number | undefined;
   private stopped = false;
 
-  constructor(private app: App) {}
+  constructor(private app: App, private settings: DynamicLinksSettings) {}
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -27,7 +28,7 @@ export class BlockResolver {
 
   accept(file: TFile, text: string, cache: CachedMetadata): void {
     if (!this.entries.has(file.path)) return;
-    this.entries.set(file.path, { labels: this.labels(text, cache) });
+    this.entries.set(file.path, this.labels(text, cache));
     this.notify();
   }
 
@@ -37,41 +38,52 @@ export class BlockResolver {
   }
 
   getLabel(target: string, sourcePath: string): string | null {
-    const parsed = parseBlockTarget(target);
+    const parsed = parseLinkTarget(target);
     if (!parsed) return null;
+    if (parsed.type === "block" ? !this.settings.blockLinks : !this.settings.headingLinks) return null;
     const file = parsed.path
       ? this.app.metadataCache.getFirstLinkpathDest(parsed.path, sourcePath)
       : this.app.vault.getAbstractFileByPath(sourcePath);
     if (!(file instanceof TFile) || file.extension !== "md") return null;
     let entry = this.entries.get(file.path);
     if (!entry) {
-      entry = { labels: new Map() };
+      entry = { blocks: new Map(), headings: new Map() };
       this.entries.set(file.path, entry);
       const requestedEntry = entry;
       void this.app.vault.cachedRead(file).then(text => {
         // A newer metadata event or invalidation wins over an older asynchronous read.
         if (this.stopped || this.entries.get(file.path) !== requestedEntry) return;
         const cache = this.app.metadataCache.getFileCache(file);
-        if (cache) requestedEntry.labels = this.labels(text, cache);
+        if (cache) this.entries.set(file.path, this.labels(text, cache));
         this.notify();
       }).catch(() => {
         // Deleted, unreadable or unresolved sources retain their original link display.
       });
     }
-    return entry.labels.get(parsed.id) ?? null;
+    if (parsed.type === "block") return entry.blocks.get(parsed.id) ?? null;
+    if (!entry.cache) return null;
+    const result = resolveSubpath(entry.cache, parsed.subpath);
+    if (result?.type !== "heading") return null;
+    const label = entry.headings.get(result.current.heading);
+    return label ? (this.settings.trimHeadingNumbers ? trimHeadingNumbers(label) : label) : null;
   }
 
-  private labels(text: string, cache: CachedMetadata): Map<string, string> {
-    const labels = new Map<string, string>();
+  private labels(text: string, cache: CachedMetadata): Entry {
+    const blocks = new Map<string, string>();
     for (const [id, block] of Object.entries(cache.blocks ?? {})) {
       let raw = text.slice(block.position.start.offset, block.position.end.offset);
       // For a separate-line ID, Obsidian's block range ends before the ID itself.
       const followingMarker = new RegExp("^\\s*\\^" + id + "(?=\\s|$)").exec(text.slice(block.position.end.offset));
       if (followingMarker) raw += "\n" + followingMarker[0].trim();
       const label = blockLabel(raw, id);
-      if (label) labels.set(id, label);
+      if (label) blocks.set(id, label);
     }
-    return labels;
+    const headings = new Map<string, string>();
+    for (const heading of cache.headings ?? []) {
+      const label = headingLabel(heading.heading);
+      if (label) headings.set(heading.heading, label);
+    }
+    return { blocks, headings, cache };
   }
 
   destroy(): void {
