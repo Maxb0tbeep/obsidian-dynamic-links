@@ -23,6 +23,10 @@ There are also these configuration options:
 | Trim Heading Numbers | boolean | Remove the index number from heading links if it's present. Example: `1.4 Oakland` -> `Oakland`|
 | Source File Icons | boolean | Render the Iconize icon of the source markdown file if it has one |
 
+Add a semicolon (`;`) before a block or heading link to show Obsidian's normal label and hide the semicolon. Icons follow the link color by default and still use custom Iconize colors when set.
+
+Aliases still work like normal too.
+
 ## installation
 
 ### 1. One-click add to Obsidian (recommended)

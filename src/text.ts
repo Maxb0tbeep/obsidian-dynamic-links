@@ -6,6 +6,7 @@ export interface InternalLink {
   to: number;
   target: string;
   alias: string | null;
+  nativeLabel: boolean;
 }
 
 export type LinkTarget = { path: string } & (
@@ -30,7 +31,14 @@ function escapedAt(text: string, position: number): boolean {
   return count % 2 === 1;
 }
 
-/** Scan the original bytes so explicit aliases, embeds and escaped links stay distinct. */
+function hasNativeLabelPrefix(text: string, from: number): boolean {
+  if (text[from - 1] !== ";" || text[from - 2] === ";" || escapedAt(text, from - 1)) return false;
+  // A character reference can end immediately before a link.
+  const before = text.slice(Math.max(0, from - 34), from);
+  return !/&(?:[a-z][a-z0-9]{1,31}|#\d{1,7}|#x[\da-f]{1,6});$/i.test(before);
+}
+
+/** Scan the original source so aliases, prefixes, embeds and escaped links stay distinct. */
 export function scanLinks(text: string): InternalLink[] {
   const links: InternalLink[] = [];
   const pattern = /\[\[([^\]\r\n]+)]]/g;
@@ -42,7 +50,7 @@ export function scanLinks(text: string): InternalLink[] {
     const target = pipe < 0 ? match[1] : match[1].slice(0, pipe);
     if (!parseLinkTarget(target)) continue;
     links.push({ from, to: from + match[0].length, target,
-      alias: pipe < 0 ? null : match[1].slice(pipe + 1) });
+      alias: pipe < 0 ? null : match[1].slice(pipe + 1), nativeLabel: hasNativeLabelPrefix(text, from) });
   }
   return links;
 }

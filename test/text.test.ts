@@ -40,6 +40,20 @@ describe("normal internal link syntax", () => {
     const links = scanLinks("[[Note#^id]] [[Note#^id|alias]] ![[Note#^id]] \\[[Note#^id]] [[Note#Heading]] [[Note#Heading|Title]] ![[Note#Heading]] \\[[Note#Heading]] [[Note]]");
     expect(links.map(link => link.alias)).toEqual([null, "alias", null, "Title"]);
   });
+  it("marks individual block and heading links for native display", () => {
+    const links = sourceLinks(";[[Note#^id]] [[Note#^id]] ;[[#Heading|Title]] ;[[#^same]]");
+    expect(links.map(({ target, alias, nativeLabel }) => [target, alias, nativeLabel])).toEqual([
+      ["Note#^id", null, true], ["Note#^id", null, false], ["#Heading", "Title", true], ["#^same", null, true]
+    ]);
+  });
+  it("preserves escaped and ordinary semicolons and character references", () => {
+    const links = sourceLinks("\\;[[Note#Heading]] ;;[[Note#Heading]] ; [[Note#Heading]] &amp;[[Note#Heading]] &#59;[[Note#Heading]] &#x3B;[[Note#Heading]]");
+    expect(links.map(link => link.nativeLabel)).toEqual([false, false, false, false, false, false]);
+  });
+  it("excludes prefixed links inside examples and semicolons outside eligible links", () => {
+    const links = sourceLinks('---\nexample: ";[[Note#^id]]"\n---\n`;[[Note#^id]]`\n\n```md\n;[[Note#^id]]\n```\n\n%% ;[[Note#^id]] %%\n\n;![[Note#^id]] ;[[Note]] ;[[Note#^id]]');
+    expect(links.map(link => link.nativeLabel)).toEqual([true]);
+  });
   it("ignores source examples in code, comments and frontmatter", () => {
     const text = '---\nexample: "[[Note#^id]]"\n---\n`[[Note#^id]]`\n\n```md\n[[Note#^id]]\n```\n\n%% [[Note#^id]] %%\n\n[[Note#^id]]';
     expect(sourceLinks(text)).toHaveLength(1);

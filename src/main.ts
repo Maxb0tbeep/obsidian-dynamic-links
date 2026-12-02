@@ -1,4 +1,4 @@
-import { Plugin } from "obsidian";
+import { MarkdownView, Plugin } from "obsidian";
 import { linkExtension } from "./editor";
 import { ReadingLabels } from "./reading";
 import { LinkResolver } from "./resolver";
@@ -33,6 +33,9 @@ export default class DynamicLinks extends Plugin {
     this.addCommand({ id: "refresh", name: "Refresh link labels", callback: () => this.resolver.invalidate() });
     this.registerEvent(this.app.workspace.on("layout-change", () => this.interfaceLabels.scanWindows()));
     this.app.workspace.onLayoutReady(() => {
+      for (const { view } of this.app.workspace.getLeavesOfType("markdown")) {
+        if (view instanceof MarkdownView && view.getMode() === "preview") view.previewMode.rerender(true);
+      }
       this.interfaceLabels.scanWindows();
       this.resolver.notify();
     });
