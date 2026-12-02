@@ -1,15 +1,16 @@
-/* Match ordinary internal links and allow long labels to wrap with surrounding text. */
-/* Obsidian supplies these theme variables at runtime. */
-/*noinspection CssUnresolvedCustomProperty*/
+/* Match ordinary internal links and allow long labels to wrap with surrounding text.
+   Obsidian supplies these theme variables at runtime. */
+
+/* noinspection CssUnresolvedCustomProperty */
 .cm-content .dynamic-block-link {
   color: var(--link-color);
-  text-decoration-line: var(--link-decoration);
+  text-decoration: var(--link-decoration);
   cursor: var(--cursor-link);
   overflow-wrap: anywhere;
 }
 
-/*noinspection CssUnresolvedCustomProperty*/
+/* noinspection CssUnresolvedCustomProperty */
 .cm-content .dynamic-block-link:hover {
   color: var(--link-color-hover);
-  text-decoration-line: var(--link-decoration-hover);
+  text-decoration: var(--link-decoration-hover);
 }

@@ -11,7 +11,7 @@ export class InterfaceLabels {
   private observers = new Map<Document, MutationObserver>();
   private markdownLinks = new WeakSet<HTMLElement>();
   private pending = new Set<HTMLElement>();
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private timer: number | undefined;
   private unsubscribe: () => void;
   private stopped = false;
 
@@ -54,7 +54,7 @@ export class InterfaceLabels {
     if (this.stopped || this.observers.has(doc) || !doc.body) return;
     const win = doc.defaultView;
     if (!win) return;
-    const observer = new (win as Window & typeof globalThis).MutationObserver(mutations => {
+    const observer = new win.MutationObserver(mutations => {
       for (const mutation of mutations) {
         const parent = mutation.target.nodeType === 1 ? mutation.target as HTMLElement : mutation.target.parentElement;
         const link = parent?.closest<HTMLElement>(selector);
@@ -80,7 +80,7 @@ export class InterfaceLabels {
 
   private schedule(): void {
     if (this.stopped || this.timer || !this.pending.size) return;
-    this.timer = setTimeout(() => {
+    this.timer = window.setTimeout(() => {
       this.timer = undefined;
       const pending = [...this.pending];
       this.pending.clear();
@@ -178,7 +178,7 @@ export class InterfaceLabels {
   destroy(): void {
     this.stopped = true;
     this.unsubscribe();
-    if (this.timer) clearTimeout(this.timer);
+    if (this.timer) window.clearTimeout(this.timer);
     for (const observer of this.observers.values()) observer.disconnect();
     for (const [element, record] of this.records) {
       if (record.shown === null || element.textContent !== record.shown || element.getAttribute("data-href") !== record.target) continue;

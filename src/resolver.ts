@@ -7,7 +7,7 @@ type Entry = { labels: Map<string, string> };
 export class BlockResolver {
   private entries = new Map<string, Entry>();
   private listeners = new Set<() => void>();
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private timer: number | undefined;
   private stopped = false;
 
   constructor(private app: App) {}
@@ -19,7 +19,7 @@ export class BlockResolver {
 
   notify(): void {
     if (this.stopped || this.timer) return;
-    this.timer = setTimeout(() => {
+    this.timer = window.setTimeout(() => {
       this.timer = undefined;
       for (const listener of this.listeners) listener();
     }, 80);
@@ -76,7 +76,7 @@ export class BlockResolver {
 
   destroy(): void {
     this.stopped = true;
-    if (this.timer) clearTimeout(this.timer);
+    if (this.timer) window.clearTimeout(this.timer);
     this.listeners.clear();
     this.entries.clear();
   }

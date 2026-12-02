@@ -12,8 +12,12 @@ assert.equal(resolve(await page.evaluate(() => app.vault.adapter.basePath)), tes
 // the test viewport so assertions inspect rendered elements, not offscreen text.
 await page.setViewportSize({ width: 1800, height: 2600 });
 const errors = [];
-page.on("pageerror", error => errors.push(String(error)));
-page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+const trackErrors = target => {
+  target.on("pageerror", error => errors.push(String(error)));
+  target.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+};
+trackErrors(page);
+for (const context of browser.contexts()) context.on("page", trackErrors);
 const checks = [];
 const check = (name, assertion = () => {}) => { assertion(); checks.push(name); console.log("PASS", name); };
 const newTabModifier = process.platform === "darwin" ? "Meta" : "Control";
@@ -207,6 +211,35 @@ try {
   await page.locator('[data-test-role="reading"] [data-property-key="related"] .multi-select-pill-content').first().click({ modifiers: [newTabModifier] });
   await page.waitForFunction(() => app.workspace.getActiveFile()?.path === "Items.md");
   check("Native property-chip navigation");
+
+  await page.evaluate(() => {
+    window.dynamicLinksTest.popoutWindow = app.workspace.moveLeafToPopout(window.dynamicLinksTest.live,
+      { size: { width: 1000, height: 1200 } });
+  });
+  await page.waitForFunction(() => {
+    const root = window.dynamicLinksTest.live.view.containerEl;
+    return root.ownerDocument !== document &&
+      root.querySelector('.cm-content .dynamic-block-link')?.textContent === "Example item (primary)" &&
+      root.querySelector('[data-property-key="related"] .dynamic-block-link')?.textContent === "Example item (primary)";
+  });
+  check("Live Preview and property labels survive moving to a popout window");
+  await page.evaluate(async () => {
+    const file = app.vault.getFileByPath("Items.md");
+    await app.vault.modify(file, (await app.vault.read(file)).replace("Example item (primary)", "Popout updated item"));
+  });
+  await page.waitForFunction(() => {
+    const root = window.dynamicLinksTest.live.view.containerEl;
+    return root.querySelector('.cm-content .dynamic-block-link')?.textContent === "Popout updated item" &&
+      root.querySelector('[data-property-key="related"] .dynamic-block-link')?.textContent === "Popout updated item";
+  });
+  check("Source changes refresh Live Preview and property labels in a popout window");
+  await page.evaluate(async () => app.plugins.disablePlugin("dynamic-links"));
+  await page.waitForFunction(() => !window.dynamicLinksTest.popoutWindow.doc.querySelector('.dynamic-block-link'));
+  check("Disabling restores native labels in the popout window");
+  await page.evaluate(async () => app.plugins.enablePlugin("dynamic-links"));
+  await page.waitForFunction(() => window.dynamicLinksTest.live.view.containerEl.querySelector('.cm-content .dynamic-block-link')?.textContent === "Popout updated item");
+  check("Re-enabling restores labels in the popout window");
+  await page.evaluate(() => window.dynamicLinksTest.popoutWindow.win.close());
   check("No runtime exceptions", () => assert.deepEqual(errors, []));
 
   await mkdir(artifactsDirectory, { recursive: true });

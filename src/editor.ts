@@ -15,12 +15,12 @@ class BlockLinkWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
-    const anchor = view.dom.ownerDocument.createElement("a");
-    anchor.className = "internal-link dynamic-block-link";
-    anchor.setAttribute("data-href", this.target);
-    anchor.setAttribute("href", this.target);
-    anchor.setAttribute("aria-label", this.target);
-    anchor.textContent = this.label;
+    const win = view.dom.ownerDocument.defaultView ?? window;
+    const anchor = win.createEl("a", {
+      cls: "internal-link dynamic-block-link",
+      attr: { "data-href": this.target, href: this.target, "aria-label": this.target },
+      text: this.label
+    });
     anchor.draggable = true;
     const follow = (event: MouseEvent): void => {
       if (event.button !== 0 && event.button !== 1) return;

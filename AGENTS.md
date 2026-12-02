@@ -68,6 +68,9 @@ npm test
   interface fallback cannot overwrite aliases. Let CodeMirror own its DOM.
 - Unsubscribe listeners, disconnect observers, clear timers, and restore native
   labels on unload. Disabling and re-enabling must work for existing views.
+- Prefer Obsidian's DOM helpers in the element's owning window. Construct DOM
+  observers in the observed document's window. Use `window.setTimeout()` and
+  `window.clearTimeout()` with numeric timer handles.
 - Keep production code compatible with Obsidian's browser/mobile runtime
   (`isDesktopOnly` is false). Production logic uses public Obsidian APIs and
   CodeMirror extensions; the integration harness also uses app internals.
@@ -99,8 +102,8 @@ are defined in `test/config.mjs`. Quit the isolated instance afterward.
 
 Integration coverage includes source edits, closed-source changes, block deletion
 and restoration, aliases, headings, code examples, properties, navigation, Canvas,
-Source mode, and disabling/re-enabling. Reports and screenshots stay under
-`.test-artifacts/`. When changing rendering or lifecycle behavior, run these
+popout windows, Source mode, and disabling/re-enabling. Reports and screenshots
+stay under `.test-artifacts/`. When changing rendering or lifecycle behavior, run these
 checks when an Obsidian executable is available; report any checks not run.
 
 ## Installation and distribution

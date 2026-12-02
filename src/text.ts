@@ -24,7 +24,7 @@ export function scanBlockLinks(text: string): BlockLink[] {
   const links: BlockLink[] = [];
   const pattern = /\[\[([^\]\r\n]+)]]/g;
   for (const match of text.matchAll(pattern)) {
-    const from = match.index!;
+    const from = match.index;
     if (escapedAt(text, from)) continue;
     if (text[from - 1] === "!" && !escapedAt(text, from - 1)) continue;
     const pipe = match[1].indexOf("|");
@@ -44,15 +44,15 @@ export function sourceBlockLinks(text: string): BlockLink[] {
       if (node.position) excluded.push([node.position.start.offset!, node.position.end.offset!]);
       return;
     }
-    if ("children" in node) for (const child of node.children) visit(child as Nodes);
+    if ("children" in node) for (const child of node.children) visit(child);
   }
   visit(fromMarkdown(text));
   const frontmatter = /^\uFEFF?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)(?:\r?\n|$)/.exec(text);
   if (frontmatter) excluded.push([0, frontmatter[0].length]);
   for (const match of text.matchAll(/%%[\s\S]*?(?:%%|$)/g)) {
     // A literal %% inside a code span does not start an Obsidian comment.
-    if (!excluded.some(([a, b]) => a <= match.index! && match.index! < b))
-      excluded.push([match.index!, match.index! + match[0].length]);
+    if (!excluded.some(([a, b]) => a <= match.index && match.index < b))
+      excluded.push([match.index, match.index + match[0].length]);
   }
   return scanBlockLinks(text).filter(link => !excluded.some(([a, b]) => a < link.to && b > link.from));
 }
@@ -68,7 +68,7 @@ function textOf(node: Nodes): string {
   if (node.type === "break") return " ";
   if ("children" in node) {
     const separator = ["root", "list", "listItem", "blockquote"].includes(node.type) ? " " : "";
-    return node.children.map(child => textOf(child as Nodes)).join(separator);
+    return node.children.map(child => textOf(child)).join(separator);
   }
   return "";
 }
@@ -85,6 +85,6 @@ export function blockLabel(raw: string, id: string): string | null {
   const node = first?.type === "list" ? first.children[0] : tree;
   const children = node && "children" in node
     ? node.children.filter(child => child.type !== "list") : [];
-  const label = children.map(child => textOf(child as Nodes)).join(" ").replace(/\s+/g, " ").trim();
+  const label = children.map(child => textOf(child)).join(" ").replace(/\s+/g, " ").trim();
   return label || null;
 }

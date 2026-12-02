@@ -1,6 +1,6 @@
 {
   "name": "dynamic-links",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Display source block text in standard Obsidian block links.",
   "type": "module",
   "scripts": {

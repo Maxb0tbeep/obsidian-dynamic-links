@@ -1,9 +1,9 @@
 {
   "id": "dynamic-links",
   "name": "Dynamic Links",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.5.0",
   "description": "Show the current source block text as the label of standard block links.",
-  "author": "Dynamic Links contributors",
+  "author": "lx12ucy",
   "isDesktopOnly": false
 }
