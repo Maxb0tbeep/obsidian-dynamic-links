@@ -1,0 +1,11 @@
+node_modules/
+.test-artifacts/
+main.js
+main.js.map
+*.tsbuildinfo
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.env
+.env.*

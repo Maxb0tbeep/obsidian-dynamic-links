@@ -1,0 +1,27 @@
+{
+  "name": "dynamic-links",
+  "version": "1.0.0",
+  "description": "Display source block text in standard Obsidian block links.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.config.mjs",
+    "test": "vitest run",
+    "test:launch": "node test/launch.mjs",
+    "test:browser": "node test/browser.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@codemirror/language": "^6.11.3",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.8",
+    "@types/node": "^22.19.0",
+    "esbuild": "^0.27.0",
+    "obsidian": "latest",
+    "playwright-core": "^1.57.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.14"
+  },
+  "dependencies": {
+    "mdast-util-from-markdown": "^2.0.2"
+  }
+}
