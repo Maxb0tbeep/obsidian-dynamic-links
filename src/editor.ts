@@ -9,7 +9,19 @@ import { scanLinks } from "./text";
 
 const refreshLabels = StateEffect.define<null>();
 const hidePrefix = Decoration.replace({});
-const nativeLinkIcons = Decoration.mark({ class: "dynamic-links-native-label" });
+const nativeLinkIcons = Decoration.mark({ class: "dynamic-links-native-label", inclusiveStart: true });
+
+class AliasIconWidget extends WidgetType {
+  constructor(private readonly icon: SourceIcon) { super(); }
+
+  override eq(other: AliasIconWidget): boolean { return this.icon.key === other.icon.key; }
+
+  override toDOM(view: EditorView): HTMLElement {
+    return createSourceIcon(view.dom.ownerDocument, this.icon);
+  }
+
+  override ignoreEvent(): boolean { return true; }
+}
 
 type LinkWidgetData = {
   workspace: App["workspace"];
@@ -92,7 +104,7 @@ export function linkExtension(app: App, resolver: LinkResolver, settings: Dynami
         const text = view.state.doc.sliceString(start, end);
         for (const link of scanLinks(text)) {
           const from = start + link.from, to = start + link.to;
-          if ((!link.nativeLabel && link.alias !== null) || seen.has(from)) continue;
+          if (seen.has(from)) continue;
           seen.add(from);
           const displayFrom = link.nativeLabel ? from - 1 : from;
           const node = syntaxTree(view.state).resolveInner(from + 2, 1);
@@ -103,11 +115,19 @@ export function linkExtension(app: App, resolver: LinkResolver, settings: Dynami
           }
           if (!isLink || excluded) continue;
           const editing = view.hasFocus && view.state.selection.ranges.some(r => r.from <= to && r.to >= displayFrom);
-          if (settings.sourceIcons && (link.nativeLabel || !livePreview || editing)) {
+          if (settings.sourceIcons && (link.nativeLabel || link.alias !== null || !livePreview || editing)) {
             nativeIcons.push(nativeLinkIcons.range(from, to));
           }
           // Let the native editor show and edit the actual Markdown when the cursor enters it.
           if (!livePreview || editing) continue;
+          if (link.alias !== null) {
+            if (settings.sourceIcons) {
+              const icon = getLinkIcon(app, link.target, sourcePath);
+              if (icon) decorations.push(Decoration.widget({ widget: new AliasIconWidget(icon), side: 1 }).range(from));
+            }
+            if (link.nativeLabel) decorations.push(hidePrefix.range(displayFrom, from));
+            continue;
+          }
           if (link.nativeLabel) {
             decorations.push(hidePrefix.range(displayFrom, from));
             continue;

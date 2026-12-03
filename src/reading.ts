@@ -58,6 +58,7 @@ export class ReadingLabels extends MarkdownRenderChild {
           }
           links.splice(index, 1);
           eligible = link.alias === null;
+          if (!eligible) this.nativeLinks.push({ anchor, target });
         }
       } else {
         // Some generated previews have no source section. Only replace an unmistakable default label.

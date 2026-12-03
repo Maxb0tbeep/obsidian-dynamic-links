@@ -116,9 +116,9 @@ try {
       .find(link => link.textContent === "Custom alias");
     return live.view.contentEl.querySelector('.cm-content .dynamic-block-link .iconize-icon-in-link svg') &&
       root.querySelector('a.dynamic-block-link .iconize-icon-in-link svg') && alias &&
-      !alias.querySelector('.iconize-icon-in-link');
+      alias.querySelector('.iconize-icon-in-link svg');
   });
-  check("Source File Icons render from Iconize data on unaliased dynamic links only");
+  check("Source File Icons render on dynamic links and preserve explicit aliases");
   const defaultIconColors = await page.evaluate(() => {
     const { live, reading } = window.dynamicLinksTest;
     return [live.view.contentEl.querySelector(".cm-content"), reading.view.previewMode.containerEl].map(root => {
