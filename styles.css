@@ -22,7 +22,7 @@
 }
 
 /* noinspection CssUnresolvedCustomProperty */
-.cm-content .dynamic-links-native-label:has(.cm-underline:hover) .iconize-icon-in-link {
+.cm-content .dynamic-links-native-label:hover .iconize-icon-in-link {
   color: var(--link-color-hover);
 }
 
