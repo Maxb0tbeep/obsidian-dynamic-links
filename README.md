@@ -7,7 +7,7 @@ render Obsidian markdown links to only say the item name instead of the full pat
 
 - this repository is being mirrored from [GitLab](https://gitlab.com/Maxb0tbeep/obsidian-dynamic-links) to [GitHub](https://github.com/Maxb0tbeep/obsidian-dynamic-links).
 
-![example.png](media/example.png)
+![example](media/example.png)
 These example markdown files can be found [here](media/Example%20Source.md) and [here](media/Example%20Links.md)
 
 ## features
@@ -23,9 +23,9 @@ There are also these configuration options:
 | Trim Heading Numbers | boolean | Remove the index number from heading links if it's present. Example: `1.4 Oakland` -> `Oakland`|
 | Source File Icons | boolean | Render the Iconize icon of the source markdown file if it has one |
 
-Add a semicolon (`;`) before a block or heading link to show Obsidian's normal label and hide the semicolon. Icons follow the link color by default and still use custom Iconize colors when set.
+Add a semicolon (`;`) before a link to fallback to Obsidian's normal label. The semicolon will be hidden. Aliases still work like normal too.
 
-Aliases still work like normal too.
+![opt-out and alias example](media/opt-out_and_alias_example.png)
 
 ## installation
 
