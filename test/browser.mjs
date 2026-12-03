@@ -102,7 +102,7 @@ try {
   await page.evaluate(async () => {
     app.plugins.plugins["obsidian-icon-folder"] = {
       api: { getIconByName: () => ({ prefix: "Li", name: "FileText",
-        svgElement: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>' }) },
+        svgElement: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 2h12v12H2z"/></svg>' }) },
       getIconNameFromPath: path => path === "Items.md" ? "LiFileText" : undefined,
       getSettings: () => ({ iconsInLinksEnabled: true, iconColor: null }),
       getIconColor: () => undefined
@@ -119,6 +119,16 @@ try {
       !alias.querySelector('.iconize-icon-in-link');
   });
   check("Source File Icons render from Iconize data on unaliased dynamic links only");
+  const defaultIconColors = await page.evaluate(() => {
+    const { live, reading } = window.dynamicLinksTest;
+    return [live.view.contentEl.querySelector(".cm-content"), reading.view.previewMode.containerEl].map(root => {
+      const svg = root.querySelector(".dynamic-block-link .iconize-icon-in-link svg");
+      return { icon: getComputedStyle(svg).stroke, link: getComputedStyle(svg.closest("a")).color };
+    });
+  });
+  check("Default Iconize SVGs inherit the link color in Live Preview and Reading view", () => {
+    for (const { icon, link } of defaultIconColors) assert.equal(icon, link);
+  });
   await page.evaluate(async () => {
     window.dynamicLinksTest.iconize = app.plugins.plugins["obsidian-icon-folder"];
     delete app.plugins.plugins["obsidian-icon-folder"];
@@ -127,10 +137,20 @@ try {
   await page.waitForFunction(() => !document.querySelector('.dynamic-block-link .iconize-icon-in-link'));
   check("Existing dynamic links lose their generated icons when Iconize becomes unavailable");
   await page.evaluate(async () => {
-    app.plugins.plugins["obsidian-icon-folder"] = window.dynamicLinksTest.iconize;
+    const iconize = window.dynamicLinksTest.iconize;
+    iconize.getSettings = () => ({ iconsInLinksEnabled: true, iconColor: "#aa6622" });
+    iconize.getIconColor = () => "#228844";
+    app.plugins.plugins["obsidian-icon-folder"] = iconize;
     await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
   });
-  await page.waitForFunction(() => document.querySelector('.dynamic-block-link .iconize-icon-in-link'));
+  await page.waitForFunction(() => {
+    const { live, reading } = window.dynamicLinksTest;
+    return [live.view.contentEl.querySelector(".cm-content"), reading.view.previewMode.containerEl].every(root => {
+      const svg = root.querySelector(".dynamic-block-link .iconize-icon-in-link svg");
+      return svg && getComputedStyle(svg).stroke === "rgb(34, 136, 68)";
+    });
+  });
+  check("Per-file Iconize colors still override the global color");
   await page.evaluate(() => app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", false));
   await page.waitForFunction(() => !document.querySelector('.dynamic-block-link .iconize-icon-in-link'));
   check("Disabling Source File Icons removes icons from existing views");
@@ -488,6 +508,119 @@ try {
     await app.plugins.plugins["dynamic-links"].updateSetting("trimHeadingNumbers", true);
     window.dynamicHeadingTest.popout.win.close();
   });
+
+  await page.evaluate(async () => {
+    for (const type of ["markdown", "canvas", "file-properties"]) {
+      for (const leaf of app.workspace.getLeavesOfType(type)) leaf.detach();
+    }
+    const put = async (path, data) => {
+      const file = app.vault.getFileByPath(path);
+      if (file) await app.vault.modify(file, data);
+      else await app.vault.create(path, data);
+    };
+    const pair = "Opt out: ;[[Locations#^district]] and [[Locations#^district]].";
+    const note = [pair, "**;[[Locations#2.7 Oakland]]** and [[Locations#2.7 Oakland]].",
+      ";[[Locations#2.7 Oakland|City alias]]",
+      "Punctuation: \\;[[Locations#^district]] ;;[[Locations#^district]] ; [[Locations#^district]] &amp;[[Locations#^district]] &#59;[[Locations#^district]].",
+      "`;[[Locations#^district]]`"].join("\n\n");
+    await put("Opt Out.md", note);
+    await put("Opt Out.canvas", JSON.stringify({ nodes: [{ id: "opt-out", type: "text", x: 0, y: 0, width: 600, height: 300,
+      text: pair }], edges: [] }));
+    const live = app.workspace.getLeaf(false);
+    await live.setViewState({ type: "markdown", state: { file: "Opt Out.md", mode: "source", source: false } });
+    const reading = app.workspace.getLeaf("split");
+    await reading.setViewState({ type: "markdown", state: { file: "Opt Out.md", mode: "preview" } });
+    reading.view.containerEl.dataset.testRole = "opt-out-reading";
+    const canvas = app.workspace.getLeaf("split");
+    await canvas.openFile(app.vault.getFileByPath("Opt Out.canvas"));
+    app.workspace.setActiveLeaf(canvas, { focus: true });
+    canvas.view.canvas.zoomToFit();
+    window.dynamicOptOutTest = { live, reading, canvas, note,
+      preview: () => reading.view.previewMode.containerEl,
+      line: () => [...live.view.contentEl.querySelectorAll(".cm-line")].find(el => el.textContent.startsWith("Opt out:")) };
+  });
+  await page.waitForFunction(() => {
+    const { preview, line, canvas } = window.dynamicOptOutTest;
+    return preview().querySelector("p")?.textContent === "Opt out: Locations > ^district and District block." &&
+      line()?.textContent === "Opt out: Locations#^district and District block." &&
+      canvas.view.contentEl.querySelector(".canvas-node p")?.textContent === "Opt out: Locations > ^district and District block.";
+  });
+  check("A prefix skips just one block link in Reading view, Live Preview, and Canvas");
+  await page.evaluate(async () => {
+    app.plugins.plugins["obsidian-icon-folder"] = {
+      ...window.dynamicLinksTest.iconize,
+      getIconNameFromPath: path => path === "Locations.md" ? "LiFileText" : undefined,
+      getSettings: () => ({ iconsInLinksEnabled: true, iconColor: null }),
+      getIconColor: () => undefined
+    };
+    await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
+  });
+  await page.waitForFunction(() => {
+    const { preview, canvas } = window.dynamicOptOutTest;
+    return [preview(), canvas.view.contentEl].every(root => {
+      const link = root.querySelector('p a.internal-link[data-href="Locations#^district"]:not(.dynamic-block-link)');
+      const svg = link?.querySelector(".iconize-icon-in-link svg");
+      return svg && getComputedStyle(svg).stroke === getComputedStyle(link).color;
+    });
+  });
+  check("Prefixed links use link-colored fallback icons in Reading view and Canvas");
+  await page.evaluate(async () => {
+    delete app.plugins.plugins["obsidian-icon-folder"];
+    await app.plugins.plugins["dynamic-links"].updateSetting("sourceIcons", true);
+  });
+  const optOut = await page.evaluate(() => {
+    const root = window.dynamicOptOutTest.preview();
+    return [...root.querySelectorAll("p")].slice(1).map(el => el.textContent);
+  });
+  check("Heading opt-outs preserve numbering and aliases, and punctuation and code stay literal", () => assert.deepEqual(optOut, [
+    "Locations > 2.7 Oakland and Oakland.", "City alias",
+    "Punctuation: ;District block ;;District block ; District block &District block ;District block.", ";[[Locations#^district]]"
+  ]));
+  await page.evaluate(() => {
+    const { live } = window.dynamicOptOutTest;
+    app.workspace.setActiveLeaf(live, { focus: true });
+    live.view.editor.setCursor({ line: 0, ch: "Opt out: ".length });
+    live.view.editor.focus();
+  });
+  await page.waitForFunction(() => window.dynamicOptOutTest.line()?.textContent.startsWith("Opt out: ;"));
+  await page.evaluate(() => window.dynamicOptOutTest.live.view.editor.setCursor({ line: 0, ch: "Opt out: ;[[".length }));
+  await page.waitForFunction(() => window.dynamicOptOutTest.line()?.textContent.includes(";[[Locations#^district]]"));
+  await page.evaluate(() => window.dynamicOptOutTest.live.view.editor.setCursor({ line: 2, ch: 0 }));
+  await page.waitForFunction(() => window.dynamicOptOutTest.line()?.textContent === "Opt out: Locations#^district and District block.");
+  await page.evaluate(async () => window.dynamicOptOutTest.live.setViewState({
+    type: "markdown", state: { file: "Opt Out.md", mode: "source", source: true }
+  }));
+  await page.waitForFunction(() => window.dynamicOptOutTest.line()?.textContent.includes(";[[Locations#^district]]"));
+  check("The semicolon reappears while editing the link and in Source mode");
+
+  await page.evaluate(async () => app.plugins.disablePlugin("dynamic-links"));
+  await page.waitForFunction(() => {
+    const { preview, canvas } = window.dynamicOptOutTest;
+    return preview().querySelector("p")?.textContent.startsWith("Opt out: ;Locations > ^district") &&
+      canvas.view.contentEl.querySelector(".canvas-node p")?.textContent.startsWith("Opt out: ;Locations > ^district");
+  });
+  await page.evaluate(async () => app.plugins.enablePlugin("dynamic-links"));
+  await page.waitForFunction(() => window.dynamicOptOutTest.preview().querySelector("p")?.textContent ===
+    "Opt out: Locations > ^district and District block.");
+  const originalOptOut = await page.evaluate(async () => (await app.vault.read(app.vault.getFileByPath("Opt Out.md"))) === window.dynamicOptOutTest.note);
+  check("Disable restores the prefix, and re-enable restores Reading view without editing the note", () => assert(originalOptOut));
+
+  await page.evaluate(async () => {
+    const { canvas } = window.dynamicOptOutTest;
+    canvas.detach();
+    const reopened = app.workspace.getLeaf("split");
+    await reopened.openFile(app.vault.getFileByPath("Opt Out.canvas"));
+    app.workspace.setActiveLeaf(reopened, { focus: true });
+    reopened.view.canvas.zoomToFit();
+    window.dynamicOptOutTest.canvas = reopened;
+  });
+  await page.waitForFunction(() => window.dynamicOptOutTest.canvas.view.contentEl.querySelector(".canvas-node p")?.textContent ===
+    "Opt out: Locations > ^district and District block.");
+  check("Canvas text cards apply the opt-out when rendered after re-enabling");
+
+  await page.locator('[data-test-role="opt-out-reading"] .markdown-rendered a.internal-link[data-href="Locations#^district"]').first().click({ modifiers: [newTabModifier] });
+  await page.waitForFunction(() => app.workspace.getActiveFile()?.path === "Locations.md");
+  check("Opted-out links retain native navigation");
   check("No runtime exceptions", () => assert.deepEqual(errors, []));
 
   await mkdir(artifactsDirectory, { recursive: true });

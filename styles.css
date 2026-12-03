@@ -15,8 +15,20 @@
   text-decoration: var(--link-decoration-hover);
 }
 
+/* Iconize sets custom colors inline, which take precedence over these defaults. */
+/* noinspection CssUnresolvedCustomProperty */
+.cm-content .dynamic-links-native-label .iconize-icon-in-link {
+  color: var(--link-color);
+}
+
+/* noinspection CssUnresolvedCustomProperty */
+.cm-content .dynamic-links-native-label:has(.cm-underline:hover) .iconize-icon-in-link {
+  color: var(--link-color-hover);
+}
+
 /* Keep Iconize's inline icon at the link's font size, including inside headings. */
-.dynamic-block-link .iconize-icon-in-link svg {
+.dynamic-block-link .iconize-icon-in-link svg,
+.dynamic-links-source-icon svg {
   width: 1em;
   height: 1em;
 }

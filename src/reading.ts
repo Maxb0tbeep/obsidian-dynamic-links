@@ -4,16 +4,21 @@ import { LinkResolver } from "./resolver";
 import type { DynamicLinksSettings } from "./settings";
 import { parseLinkTarget, sourceLinks } from "./text";
 
-type LinkRecord = {
+type NativeLinkRecord = {
   anchor: HTMLAnchorElement;
   target: string;
+  icon?: { key: string; element: HTMLElement };
+};
+
+type LinkRecord = NativeLinkRecord & {
   original: Node[];
   label?: Text;
-  icon?: { key: string; element: HTMLElement };
 };
 
 export class ReadingLabels extends MarkdownRenderChild {
   private records: LinkRecord[] = [];
+  private nativeLinks: NativeLinkRecord[] = [];
+  private restorePrefixes: (() => void)[] = [];
   private unsubscribe: (() => void) | undefined;
   private releaseOwnership: (() => void)[] = [];
 
@@ -42,7 +47,18 @@ export class ReadingLabels extends MarkdownRenderChild {
           queues.set(key, links);
         }
         const index = links.findIndex(link => link.target === target);
-        if (index >= 0) eligible = links.splice(index, 1)[0].alias === null;
+        if (index >= 0) {
+          const link = links[index];
+          if (link.nativeLabel) {
+            if (this.hidePrefix(anchor)) {
+              links.splice(index, 1);
+              this.nativeLinks.push({ anchor, target });
+            }
+            continue;
+          }
+          links.splice(index, 1);
+          eligible = link.alias === null;
+        }
       } else {
         // Some generated previews have no source section. Only replace an unmistakable default label.
         const text = anchor.textContent ?? "";
@@ -55,11 +71,40 @@ export class ReadingLabels extends MarkdownRenderChild {
     this.refresh();
   }
 
+  private hidePrefix(anchor: HTMLAnchorElement): boolean {
+    const prefix = anchor.previousSibling;
+    if (!prefix || prefix.nodeType !== Node.TEXT_NODE) return false;
+    const text = prefix as Text;
+    if (!text.data.endsWith(";")) return false;
+    const remaining = text.data.slice(0, -1);
+    text.data = remaining;
+    this.restorePrefixes.push(() => {
+      if (anchor.previousSibling === text && text.data === remaining) text.appendData(";");
+    });
+    return true;
+  }
+
   private refresh(): void {
+    for (const record of this.nativeLinks) this.refreshNativeIcon(record);
     for (const record of this.records) {
       const label = this.resolver.getLabel(record.target, this.ctx.sourcePath);
       if (label) this.show(record, label);
       else this.restore(record);
+    }
+  }
+
+  private refreshNativeIcon(record: NativeLinkRecord): void {
+    const { anchor } = record;
+    const existing = Array.from(anchor.children).some(node => node !== record.icon?.element && isSourceIcon(node));
+    // Iconize can skip links with subpaths in Reading view. Supply the icon without replacing the label.
+    const icon = this.settings.sourceIcons && !existing ? getLinkIcon(this.app, record.target, this.ctx.sourcePath) : null;
+    if (icon && record.icon?.key === icon.key && record.icon.element.parentElement === anchor) return;
+    record.icon?.element.remove();
+    record.icon = undefined;
+    if (icon) {
+      const element = createSourceIcon(anchor.ownerDocument, icon);
+      anchor.prepend(element);
+      record.icon = { key: icon.key, element };
     }
   }
 
@@ -92,9 +137,13 @@ export class ReadingLabels extends MarkdownRenderChild {
   onunload(): void {
     this.unsubscribe?.();
     for (const record of this.records) this.restore(record);
+    for (const record of this.nativeLinks) record.icon?.element.remove();
+    for (const restore of this.restorePrefixes) restore();
     for (const release of this.releaseOwnership) release();
+    this.restorePrefixes = [];
     this.releaseOwnership = [];
     this.records = [];
+    this.nativeLinks = [];
     this.release();
   }
 }

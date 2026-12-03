@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import { Prec, StateEffect } from "@codemirror/state";
-import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType, type PluginValue } from "@codemirror/view";
+import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from "@codemirror/view";
 import { App, editorInfoField, editorLivePreviewField } from "obsidian";
 import { createSourceIcon, getLinkIcon, type SourceIcon } from "./icons";
 import { LinkResolver } from "./resolver";
@@ -8,6 +8,8 @@ import type { DynamicLinksSettings } from "./settings";
 import { scanLinks } from "./text";
 
 const refreshLabels = StateEffect.define<null>();
+const hidePrefix = Decoration.replace({});
+const nativeLinkIcons = Decoration.mark({ class: "dynamic-links-native-label" });
 
 type LinkWidgetData = {
   workspace: App["workspace"];
@@ -57,12 +59,32 @@ class LinkWidget extends WidgetType {
 }
 
 export function linkExtension(app: App, resolver: LinkResolver, settings: DynamicLinksSettings) {
-  return Prec.highest(ViewPlugin.define(view => {
-    function buildDecorations(view: EditorView): DecorationSet {
-      if (!view.state.field(editorLivePreviewField, false)) return Decoration.none;
+  return Prec.highest(ViewPlugin.fromClass(class {
+    decorations: DecorationSet = Decoration.none;
+    nativeIconDecorations: DecorationSet = Decoration.none;
+    private unsubscribe: () => void;
+
+    constructor(view: EditorView) {
+      this.rebuild(view);
+      this.unsubscribe = resolver.subscribe(() => view.dispatch({ effects: refreshLabels.of(null) }));
+    }
+
+    update(update: ViewUpdate): void {
+      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged ||
+        update.startState.field(editorLivePreviewField, false) !== update.state.field(editorLivePreviewField, false) ||
+        update.startState.field(editorInfoField, false)?.file?.path !== update.state.field(editorInfoField, false)?.file?.path ||
+        update.transactions.some(tr => tr.effects.some(effect => effect.is(refreshLabels)))) {
+        this.rebuild(update.view);
+      }
+    }
+
+    private rebuild(view: EditorView): void {
+      this.decorations = this.nativeIconDecorations = Decoration.none;
+      const livePreview = view.state.field(editorLivePreviewField, false);
       const sourcePath = view.state.field(editorInfoField, false)?.file?.path;
-      if (!sourcePath) return Decoration.none;
+      if (!sourcePath) return;
       const decorations = [];
+      const nativeIcons = [];
       const seen = new Set<number>();
       for (const range of view.visibleRanges) {
         const start = view.state.doc.lineAt(range.from).from;
@@ -70,10 +92,9 @@ export function linkExtension(app: App, resolver: LinkResolver, settings: Dynami
         const text = view.state.doc.sliceString(start, end);
         for (const link of scanLinks(text)) {
           const from = start + link.from, to = start + link.to;
-          if (link.alias !== null || seen.has(from)) continue;
+          if ((!link.nativeLabel && link.alias !== null) || seen.has(from)) continue;
           seen.add(from);
-          // Let the native editor show and edit the actual Markdown when the cursor enters it.
-          if (view.hasFocus && view.state.selection.ranges.some(r => r.from <= to && r.to >= from)) continue;
+          const displayFrom = link.nativeLabel ? from - 1 : from;
           const node = syntaxTree(view.state).resolveInner(from + 2, 1);
           let isLink = false, excluded = false;
           for (let current: typeof node | null = node; current; current = current.parent) {
@@ -81,6 +102,16 @@ export function linkExtension(app: App, resolver: LinkResolver, settings: Dynami
             if (/code|comment|frontmatter|math|html/i.test(current.name)) excluded = true;
           }
           if (!isLink || excluded) continue;
+          const editing = view.hasFocus && view.state.selection.ranges.some(r => r.from <= to && r.to >= displayFrom);
+          if (settings.sourceIcons && (link.nativeLabel || !livePreview || editing)) {
+            nativeIcons.push(nativeLinkIcons.range(from, to));
+          }
+          // Let the native editor show and edit the actual Markdown when the cursor enters it.
+          if (!livePreview || editing) continue;
+          if (link.nativeLabel) {
+            decorations.push(hidePrefix.range(displayFrom, from));
+            continue;
+          }
           const label = resolver.getLabel(link.target, sourcePath);
           if (label) decorations.push(Decoration.replace({
             widget: new LinkWidget({ workspace: app.workspace, target: link.target, sourcePath, label,
@@ -88,21 +119,15 @@ export function linkExtension(app: App, resolver: LinkResolver, settings: Dynami
           }).range(from, to));
         }
       }
-      return Decoration.set(decorations, true);
+      this.decorations = Decoration.set(decorations, true);
+      this.nativeIconDecorations = Decoration.set(nativeIcons, true);
     }
 
-    const plugin: PluginValue & { decorations: DecorationSet } = {
-      decorations: buildDecorations(view),
-      update(update: ViewUpdate): void {
-        if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged ||
-          update.startState.field(editorLivePreviewField, false) !== update.state.field(editorLivePreviewField, false) ||
-          update.startState.field(editorInfoField, false)?.file?.path !== update.state.field(editorInfoField, false)?.file?.path ||
-          update.transactions.some(tr => tr.effects.some(effect => effect.is(refreshLabels)))) {
-          plugin.decorations = buildDecorations(update.view);
-        }
-      },
-      destroy: resolver.subscribe(() => view.dispatch({ effects: refreshLabels.of(null) }))
-    };
-    return plugin;
-  }, { decorations: plugin => plugin.decorations }));
+    destroy(): void { this.unsubscribe(); }
+  }, {
+    decorations: plugin => plugin.decorations,
+    // Wrap Iconize's native widget and Obsidian's link text in the same mark.
+    provide: plugin => Prec.lowest((EditorView.outerDecorations ?? EditorView.decorations).of(view =>
+      view.plugin(plugin)?.nativeIconDecorations ?? Decoration.none))
+  }));
 }
