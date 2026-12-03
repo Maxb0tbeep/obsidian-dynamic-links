@@ -88,8 +88,9 @@ function getSourceIcon(app: App, path: string): SourceIcon | null | undefined {
 /** Resolve a dynamic link target to the icon of the note it points at. */
 export function getLinkIcon(app: App, target: string, sourcePath: string): SourceIcon | null | undefined {
   const parsed = parseLinkTarget(target);
-  if (!parsed?.path) return null;
-  const file = app.metadataCache.getFirstLinkpathDest(parsed.path, sourcePath);
+  const path = parsed?.path ?? (target.includes("#") ? "" : target);
+  if (!path) return null;
+  const file = app.metadataCache.getFirstLinkpathDest(path, sourcePath);
   return file ? getSourceIcon(app, file.path) : null;
 }
 

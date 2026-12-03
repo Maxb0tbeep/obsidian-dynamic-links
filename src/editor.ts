@@ -5,7 +5,7 @@ import { App, editorInfoField, editorLivePreviewField } from "obsidian";
 import { createSourceIcon, getLinkIcon, type SourceIcon } from "./icons";
 import { LinkResolver } from "./resolver";
 import type { DynamicLinksSettings } from "./settings";
-import { scanLinks } from "./text";
+import { parseLinkTarget, scanLinks } from "./text";
 
 const refreshLabels = StateEffect.define<null>();
 const hidePrefix = Decoration.replace({});
@@ -102,7 +102,7 @@ export function linkExtension(app: App, resolver: LinkResolver, settings: Dynami
         const start = view.state.doc.lineAt(range.from).from;
         const end = view.state.doc.lineAt(range.to).to;
         const text = view.state.doc.sliceString(start, end);
-        for (const link of scanLinks(text)) {
+        for (const link of scanLinks(text, true)) {
           const from = start + link.from, to = start + link.to;
           if (seen.has(from)) continue;
           seen.add(from);
@@ -114,6 +114,15 @@ export function linkExtension(app: App, resolver: LinkResolver, settings: Dynami
             if (/code|comment|frontmatter|math|html/i.test(current.name)) excluded = true;
           }
           if (!isLink || excluded) continue;
+          if (!parseLinkTarget(link.target)) {
+            if (settings.sourceIcons) nativeIcons.push(nativeLinkIcons.range(from, to));
+            const editing = view.hasFocus && view.state.selection.ranges.some(r => r.from <= to && r.to >= from);
+            if (settings.sourceIcons && livePreview && !editing && link.alias !== null) {
+              const icon = getLinkIcon(app, link.target, sourcePath);
+              if (icon) decorations.push(Decoration.widget({ widget: new AliasIconWidget(icon), side: 1 }).range(from));
+            }
+            continue;
+          }
           const editing = view.hasFocus && view.state.selection.ranges.some(r => r.from <= to && r.to >= displayFrom);
           if (settings.sourceIcons && (link.nativeLabel || link.alias !== null || !livePreview || editing)) {
             nativeIcons.push(nativeLinkIcons.range(from, to));

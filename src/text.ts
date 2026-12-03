@@ -39,7 +39,7 @@ function hasNativeLabelPrefix(text: string, from: number): boolean {
 }
 
 /** Scan the original source so aliases, prefixes, embeds and escaped links stay distinct. */
-export function scanLinks(text: string): InternalLink[] {
+export function scanLinks(text: string, includeFiles = false): InternalLink[] {
   const links: InternalLink[] = [];
   const pattern = /\[\[([^\]\r\n]+)]]/g;
   for (const match of text.matchAll(pattern)) {
@@ -48,7 +48,7 @@ export function scanLinks(text: string): InternalLink[] {
     if (text[from - 1] === "!" && !escapedAt(text, from - 1)) continue;
     const pipe = match[1].indexOf("|");
     const target = pipe < 0 ? match[1] : match[1].slice(0, pipe);
-    if (!parseLinkTarget(target)) continue;
+    if (!parseLinkTarget(target) && !(includeFiles && target.trim() && !target.includes("#"))) continue;
     links.push({ from, to: from + match[0].length, target,
       alias: pipe < 0 ? null : match[1].slice(pipe + 1), nativeLabel: hasNativeLabelPrefix(text, from) });
   }

@@ -40,6 +40,13 @@ describe("normal internal link syntax", () => {
     const links = scanLinks("[[Note#^id]] [[Note#^id|alias]] ![[Note#^id]] \\[[Note#^id]] [[Note#Heading]] [[Note#Heading|Title]] ![[Note#Heading]] \\[[Note#Heading]] [[Note]]");
     expect(links.map(link => link.alias)).toEqual([null, "alias", null, "Title"]);
   });
+  it("can scan whole-file links for editor icon styling", () => {
+    const text = "[[Note]] [[Folder/Note.md|Alias]] ![[Note]] \\[[Note]] [[Note#]]";
+    expect(scanLinks(text)).toHaveLength(0);
+    expect(scanLinks(text, true).map(link => [link.target, link.alias])).toEqual([
+      ["Note", null], ["Folder/Note.md", "Alias"]
+    ]);
+  });
   it("marks individual block and heading links for native display", () => {
     const links = sourceLinks(";[[Note#^id]] [[Note#^id]] ;[[#Heading|Title]] ;[[#^same]]");
     expect(links.map(({ target, alias, nativeLabel }) => [target, alias, nativeLabel])).toEqual([
